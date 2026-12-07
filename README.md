@@ -8,6 +8,10 @@
 Проект работает без npm-зависимостей: только встроенные модули Node.js
 (`node:http`, `node:sqlite`, `node:crypto`, ESM).
 
+Репозиторий: <https://github.com/KostyaProcrom/kosmos-accounts>
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/KostyaProcrom/kosmos-accounts)
+
 ## Возможности
 
 - Регистрация и вход по никнейму или почте, пароли хранятся как scrypt-хэши.
@@ -64,10 +68,11 @@ npm run smoke
 В репозитории есть готовый Blueprint `render.yaml`: веб-сервис Node.js,
 health-check `/api/config` и постоянный диск для SQLite в `/var/data`.
 
-1. Запушьте проект на GitHub.
-2. В [Render](https://dashboard.render.com/) выберите **New → Blueprint**.
-3. Подключите репозиторий — Render прочитает `render.yaml`.
-4. Нажмите **Apply**. После сборки сайт будет доступен по адресу
+1. Откройте [Deploy to Render](https://render.com/deploy?repo=https://github.com/KostyaProcrom/kosmos-accounts)
+   или в [Render](https://dashboard.render.com/) выберите **New → Blueprint**.
+2. Подключите репозиторий `KostyaProcrom/kosmos-accounts` — Render прочитает
+   `render.yaml`.
+3. Нажмите **Apply**. После сборки сайт будет доступен по адресу
    `https://kosmos-accounts.onrender.com` (имя может отличаться).
 
 Важно: постоянные диски на Render доступны на платных инстансах
