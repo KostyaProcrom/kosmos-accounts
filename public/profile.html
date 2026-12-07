@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Профиль — Kosmos</title>
+  <meta name="description" content="Профиль Kosmos: скин, плащ, UUID и подключение к Minecraft через Yggdrasil API.">
+  <meta name="theme-color" content="#05040f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="module" src="/assets/js/page-profile.js"></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Kosmos — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>KOSMOS</strong><small>MINECRAFT ACCOUNTS</small></span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="/">На главную</a>
+        <a class="nav-link" href="/#connect">Подключение</a>
+        <span class="nav-auth nav-user" data-auth="user" hidden>
+          <a class="user-chip" href="/profile">
+            <canvas class="user-avatar" width="64" height="64" data-nav-avatar aria-hidden="true"></canvas>
+            <span data-nav-username>Игрок</span>
+          </a>
+          <button class="btn btn-ghost btn-sm" type="button" data-logout>Выйти</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container profile-page">
+    <section class="profile-hero">
+      <div class="profile-identity">
+        <canvas id="profileAvatar" class="profile-avatar" width="128" height="128" aria-hidden="true"></canvas>
+        <div>
+          <p class="eyebrow" style="margin-bottom:6px;">Аккаунт Kosmos</p>
+          <h1 id="profileUsername">Игрок</h1>
+          <div class="profile-meta">
+            <span class="badge badge-accent" id="roleBadge">Игрок</span>
+            <span class="uuid-row">
+              <code id="uuidCode">00000000-0000-0000-0000-000000000000</code>
+              <button class="icon-btn" type="button" data-copy-target="uuidCode" aria-label="Скопировать UUID">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="11" height="11" rx="2"/>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h8"/>
+                </svg>
+              </button>
+            </span>
+            <span>На Kosmos с <span id="createdAt">—</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-actions">
+        <a class="btn btn-ghost btn-sm" href="/">На главную</a>
+        <button class="btn btn-ghost btn-sm" type="button" data-logout>Выйти</button>
+      </div>
+    </section>
+
+    <div class="profile-grid">
+      <section class="panel preview-panel" aria-labelledby="previewTitle">
+        <div class="panel-head">
+          <h2 id="previewTitle">Персонаж</h2>
+          <span class="badge" id="skinModelLabel">Classic</span>
+        </div>
+        <div class="preview-stage">
+          <div id="skinViewer"></div>
+        </div>
+        <p class="viewer-hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          Потяните персонажа, чтобы повернуть
+        </p>
+      </section>
+
+      <div class="profile-panels">
+        <section class="panel content-panel" aria-labelledby="appearanceTitle">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m8 3-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0Z"/>
+            </svg>
+            <h2 id="appearanceTitle">Внешний вид</h2>
+          </div>
+          <p class="panel-sub">Текстуры применяются сразу и подписываются для клиента игры. После загрузки обновите профиль в лаунчере.</p>
+
+          <div class="texture-block">
+            <div class="texture-head">
+              <div>
+                <h3>Скин</h3>
+                <p>PNG 64×64 · classic или slim</p>
+              </div>
+              <img id="skinThumb" class="texture-thumb" alt="Текущий скин" hidden>
+            </div>
+
+            <div class="texture-actions">
+              <div class="model-switch" role="group" aria-label="Модель скина">
+                <button type="button" data-model="classic">Classic</button>
+                <button type="button" data-model="slim">Slim</button>
+              </div>
+              <a class="btn btn-ghost btn-sm" id="downloadSkin" download hidden>Скачать</a>
+              <button class="btn btn-danger btn-sm" id="deleteSkin" type="button" hidden>Удалить</button>
+              <span class="texture-empty" id="skinEmptyLabel">Скин не загружен</span>
+            </div>
+
+            <label class="dropzone" id="skinDropzone" for="skinFile" tabindex="0">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4m0 0L7 9m5-5 5 5"/>
+                  <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+                </svg>
+              </span>
+              <span class="dropzone-text">
+                <b>Перетащите скин сюда</b>
+                <span>или нажмите, чтобы выбрать PNG 64×64</span>
+              </span>
+              <input type="file" id="skinFile" accept="image/png,.png">
+            </label>
+          </div>
+
+          <div class="texture-block">
+            <div class="texture-head">
+              <div>
+                <h3>Плащ</h3>
+                <p>PNG 64×32 · отображается за спиной</p>
+              </div>
+              <img id="capeThumb" class="texture-thumb cape-thumb" alt="Текущий плащ" hidden>
+            </div>
+
+            <div class="texture-actions">
+              <button class="btn btn-danger btn-sm" id="deleteCape" type="button" hidden>Удалить</button>
+              <span class="texture-empty" id="capeEmptyLabel">Плащ не загружен</span>
+            </div>
+
+            <label class="dropzone" id="capeDropzone" for="capeFile" tabindex="0">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4m0 0L7 9m5-5 5 5"/>
+                  <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+                </svg>
+              </span>
+              <span class="dropzone-text">
+                <b>Перетащите плащ сюда</b>
+                <span>или нажмите, чтобы выбрать PNG 64×32</span>
+              </span>
+              <input type="file" id="capeFile" accept="image/png,.png">
+            </label>
+          </div>
+        </section>
+
+        <section class="panel content-panel" aria-labelledby="connectTitle">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 7V3m6 4V3M7 7h10v4a5 5 0 0 1-10 0V7Z"/>
+              <path d="M12 16v5"/>
+            </svg>
+            <h2 id="connectTitle">Подключение к игре</h2>
+          </div>
+          <p class="panel-sub">Используйте этот адрес как API-локацию authlib-injector или сервер авторизации в лаунчере.</p>
+
+          <div class="copy-row">
+            <code id="apiUrl">http://localhost:3000/api/yggdrasil</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy-target="apiUrl">Копировать</button>
+          </div>
+
+          <div class="command-row">
+            <code id="commandExample">java -javaagent:authlib-injector.jar=http://localhost:3000/api/yggdrasil -jar client.jar</code>
+            <button class="icon-btn" type="button" data-copy-target="commandExample" aria-label="Скопировать команду">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="11" height="11" rx="2"/>
+                <path d="M5 15V5a2 2 0 0 1 2-2h8"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="connect-list">
+            <div class="connect-item">
+              <span class="num">1</span>
+              <p><b>authlib-injector:</b> добавьте JVM-агент с адресом API, как в команде выше.</p>
+            </div>
+            <div class="connect-item">
+              <span class="num">2</span>
+              <p><b>Лаунчер:</b> в настройках авторизации выберите Yggdrasil / authlib-injector и вставьте адрес API.</p>
+            </div>
+            <div class="connect-item">
+              <span class="num">3</span>
+              <p><b>Вход:</b> используйте никнейм и пароль Kosmos. Скин и плащ подтянутся автоматически.</p>
+            </div>
+          </div>
+
+          <p class="hint">Для игры по сети сервер должен быть доступен клиенту по указанному адресу. Задайте <code>PUBLIC_URL</code> при запуске, если используете не localhost.</p>
+        </section>
+
+        <section class="panel content-panel" aria-labelledby="securityTitle">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="11" rx="2"/>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+            </svg>
+            <h2 id="securityTitle">Безопасность</h2>
+          </div>
+          <p class="panel-sub">Пароль защищён scrypt-хэшем. Смена пароля завершит все другие сессии.</p>
+
+          <div class="security-grid">
+            <div class="security-box">
+              <h3>Смена пароля</h3>
+              <p>Минимум 8 символов, одна буква и одна цифра.</p>
+              <form id="passwordForm" novalidate>
+                <input class="input" id="currentPassword" type="password" autocomplete="current-password" placeholder="Текущий пароль" required>
+                <input class="input" id="newPassword" type="password" autocomplete="new-password" placeholder="Новый пароль" minlength="8" required>
+                <input class="input" id="confirmNewPassword" type="password" autocomplete="new-password" placeholder="Повторите новый пароль" required>
+                <button class="btn btn-ghost btn-sm" type="submit" id="passwordSubmit">Изменить пароль</button>
+              </form>
+            </div>
+
+            <div class="security-box">
+              <h3>Данные аккаунта</h3>
+              <p>Почта: <span id="profileEmail" class="muted">—</span><br>UUID используется клиентом игры и сервером.</p>
+              <button class="btn btn-ghost btn-sm" type="button" data-copy-target="uuidCode">Скопировать UUID</button>
+            </div>
+
+            <div class="security-box danger-zone">
+              <h3>Удаление аккаунта</h3>
+              <p>Аккаунт, текстуры, сессии и игровые токены будут удалены без возможности восстановления.</p>
+              <form id="deleteForm" class="danger-row" novalidate>
+                <div class="field">
+                  <label for="deletePassword">Пароль для подтверждения</label>
+                  <input class="input" id="deletePassword" type="password" autocomplete="current-password" placeholder="Введите пароль" required>
+                </div>
+                <button class="btn btn-danger" type="submit" id="deleteSubmit">Удалить навсегда</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        KOSMOS
+      </span>
+      <p>Система аккаунтов для Minecraft</p>
+      <p>© 2026 Kosmos</p>
+    </div>
+  </footer>
+</body>
+</html>

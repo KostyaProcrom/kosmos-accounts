@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kosmos — аккаунты Minecraft со скинами и плащами</title>
+  <meta name="description" content="Kosmos — система аккаунтов для Minecraft: загружайте скины и плащи, входите в игру через authlib-injector, управляйте профилем в одном месте.">
+  <meta name="theme-color" content="#05040f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="module" src="/assets/js/page-home.js"></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Kosmos — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>KOSMOS</strong><small>MINECRAFT ACCOUNTS</small></span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="#features">Возможности</a>
+        <a class="nav-link" href="#connect">Подключение</a>
+
+        <span class="nav-auth" data-auth="guest">
+          <a class="nav-link" href="/login">Войти</a>
+          <a class="btn btn-primary btn-sm" href="/register">Создать аккаунт</a>
+        </span>
+
+        <span class="nav-auth nav-user" data-auth="user" hidden>
+          <a class="user-chip" href="/profile">
+            <canvas class="user-avatar" width="64" height="64" data-nav-avatar aria-hidden="true"></canvas>
+            <span data-nav-username>Игрок</span>
+          </a>
+          <button class="btn btn-ghost btn-sm" type="button" data-logout>Выйти</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span>Система аккаунтов Minecraft</p>
+          <h1>Твоя вселенная.<br><span class="gradient-text">Твой Kosmos.</span></h1>
+          <p class="lead">Один аккаунт для лаунчера и сервера. Загружай скины и плащи, входи в игру через authlib-injector и управляй профилем в одном месте.</p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="/register" data-hero-primary>Создать аккаунт</a>
+            <a class="btn btn-ghost btn-lg" href="/login" data-hero-secondary>Войти</a>
+          </div>
+
+          <ul class="hero-badges" aria-label="Поддерживаемые форматы">
+            <li>Скины 64×64</li>
+            <li>Плащи 64×32</li>
+            <li>Yggdrasil API</li>
+            <li>3D-предпросмотр</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual">
+          <div class="orbit-ring ring-a" aria-hidden="true"></div>
+          <div class="orbit-ring ring-b" aria-hidden="true"></div>
+          <div class="hero-viewer" id="heroViewer" role="img" aria-label="Трёхмерный предпросмотр персонажа Minecraft"></div>
+          <div class="float-chip chip-skin" aria-hidden="true">SKIN <b>64×64</b></div>
+          <div class="float-chip chip-cape" aria-hidden="true">CAPE <b>64×32</b></div>
+          <div class="float-chip chip-api" aria-hidden="true">YGGDRASIL <b>ONLINE</b></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="container">
+      <div class="stats-bar panel">
+        <div class="stat"><b data-stat-accounts>0</b><span>аккаунтов в Kosmos</span></div>
+        <div class="stat"><b>64×64</b><span>формат скинов</span></div>
+        <div class="stat"><b class="accent">Yggdrasil</b><span>совместимость с лаунчерами</span></div>
+        <div class="stat"><b>∞</b><span>обновлений внешнего вида</span></div>
+      </div>
+    </div>
+
+    <section class="section" id="features">
+      <div class="container">
+        <header class="section-head">
+          <p class="eyebrow">Возможности</p>
+          <h2>Всё для твоего персонажа</h2>
+          <p>Не просто логин и пароль — полноценный профиль Minecraft с текстурами, которые видят другие игроки.</p>
+        </header>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"/>
+                <path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>
+              </svg>
+            </span>
+            <h3>Скины и плащи</h3>
+            <p>Загружайте PNG напрямую с компьютера. Сервер проверит формат, сохранит текстуру и подпишет её для клиента игры.</p>
+            <span class="tag">skin 64×64 · cape 64×32</span>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>
+              </svg>
+            </span>
+            <h3>Yggdrasil API</h3>
+            <p>Совместимость с authlib-injector и популярными лаунчерами. Один адрес API — и игра видит ваш аккаунт Kosmos.</p>
+            <span class="tag">authlib-injector ready</span>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.1 7.5 9.5 4.4-1.4 7.5-4.9 7.5-9.5V6z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+            </span>
+            <h3>Безопасность</h3>
+            <p>Пароли хранятся в виде scrypt-хэшей, сессии защищены HttpOnly-cookie, а игровые токены можно отозвать в любой момент.</p>
+            <span class="tag">scrypt · HttpOnly · tokens</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="connect">
+      <div class="container connect-grid">
+        <div>
+          <p class="eyebrow">Подключение</p>
+          <h2>Запусти игру<br>со своим аккаунтом</h2>
+
+          <ol class="steps">
+            <li>
+              <span class="step-num">01</span>
+              <div>
+                <b>Создайте аккаунт</b>
+                <p>Никнейм, почта и пароль. Никнейм станет именем вашего персонажа в игре.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">02</span>
+              <div>
+                <b>Загрузите скин и плащ</b>
+                <p>В профиле — 3D-предпросмотр и мгновенная смена внешнего вида. Форматы: скин 64×64, плащ 64×32.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">03</span>
+              <div>
+                <b>Подключите API в лаунчере</b>
+                <p>Укажите адрес ниже в authlib-injector или в настройках авторизации лаунчера и войдите под аккаунтом Kosmos.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="connect-card panel">
+          <h3>Адрес API</h3>
+          <p>Этот адрес использует клиент Minecraft для входа и загрузки текстур.</p>
+
+          <div class="copy-row">
+            <code id="apiUrl">http://localhost:3000/api/yggdrasil</code>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy-target="apiUrl">Копировать</button>
+          </div>
+
+          <pre class="code-block"><code>java -javaagent:authlib-injector.jar=<span class="code-accent" data-api-url>http://localhost:3000/api/yggdrasil</span> -jar client.jar</code></pre>
+
+          <p class="hint">Для игры по локальной сети задайте <code>PUBLIC_URL</code>, например <code>http://192.168.1.10:3000</code>, чтобы клиент мог загрузить текстуры с сервера.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-cta">
+      <div class="container">
+        <div class="cta-card">
+          <div>
+            <p class="eyebrow"><span class="dot"></span>Готов к запуску</p>
+            <h2>Создай свой Kosmos</h2>
+            <p>Регистрация занимает меньше минуты. Скин и плащ можно загрузить сразу после входа.</p>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary btn-lg" href="/register" data-cta-primary>Начать</a>
+            <a class="btn btn-ghost btn-lg" href="/login">У меня есть аккаунт</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        KOSMOS
+      </span>
+      <p>Система аккаунтов для Minecraft · Yggdrasil API · скины и плащи</p>
+      <p>© 2026 Kosmos</p>
+    </div>
+  </footer>
+</body>
+</html>

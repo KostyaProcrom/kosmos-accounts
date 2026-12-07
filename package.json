@@ -1,0 +1,16 @@
+{
+  "name": "kosmos-accounts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kosmos — система аккаунтов Minecraft с загрузкой скинов и плащей (Yggdrasil / authlib-injector)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "smoke": "node scripts/smoke.mjs",
+    "assets": "node scripts/generate-assets.mjs"
+  }
+}

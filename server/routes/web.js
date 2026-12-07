@@ -1,0 +1,293 @@
+import { randomUUID } from 'node:crypto';
+import { apiLocation, baseUrl, skinDomains } from '../url.js';
+import { config } from '../config.js';
+import {
+  HttpError,
+  readBody,
+  readJson,
+  sendEmpty,
+  sendJson,
+} from '../http.js';
+import * as auth from '../auth.js';
+import * as store from '../store.js';
+import { hashPassword, verifyPassword } from '../passwords.js';
+import {
+  capeUrl,
+  gcTextures,
+  saveTexture,
+  skinUrl,
+  validatePng,
+} from '../textures.js';
+import {
+  validateEmail,
+  validatePassword,
+  validateUsername,
+} from '../validation.js';
+
+const loginLimiter = auth.createRateLimiter({ windowMs: 10 * 60_000, max: 12 });
+const registerLimiter = auth.createRateLimiter({ windowMs: 60 * 60_000, max: 20 });
+
+const dummyHashPromise = hashPassword(`kosmos-dummy-${randomUUID()}`);
+
+function accountPayload(account, req) {
+  return {
+    ...store.publicAccount(account),
+    skinUrl: skinUrl(req, account),
+    capeUrl: capeUrl(req, account),
+  };
+}
+
+function requireSession(req) {
+  const session = auth.authenticateRequest(req);
+  if (!session) throw new HttpError(401, 'Требуется вход в аккаунт');
+  return session;
+}
+
+function checkOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return;
+  try {
+    const actual = new URL(origin);
+    const expected = new URL(baseUrl(req));
+    if (actual.protocol !== expected.protocol || actual.host !== expected.host) {
+      throw new Error('origin mismatch');
+    }
+  } catch {
+    throw new HttpError(403, 'Запрос отклонён: недопустимый источник');
+  }
+}
+
+async function register(req, res) {
+  const body = await readJson(req, 8 * 1024);
+  const username = validateUsername(body.username);
+  const email = validateEmail(body.email);
+  const password = validatePassword(body.password);
+
+  if (!registerLimiter(auth.clientIp(req))) {
+    throw new HttpError(429, 'Слишком много попыток регистрации. Попробуйте позже');
+  }
+
+  if (store.findAccountByUsername(username)) {
+    throw new HttpError(409, 'Этот никнейм уже занят');
+  }
+  if (store.findAccountByEmail(email)) {
+    throw new HttpError(409, 'Аккаунт с такой почтой уже существует');
+  }
+
+  const passwordHash = await hashPassword(password);
+  const account = store.createAccount({ username, email, passwordHash });
+
+  const session = store.createSession(account.id);
+  auth.setSessionCookie(req, res, session.token, session.expiresAt);
+
+  sendJson(res, 201, { account: accountPayload(account, req) });
+}
+
+async function login(req, res) {
+  const body = await readJson(req, 8 * 1024);
+  const loginName = String(body.login ?? body.username ?? '').trim();
+  const password = String(body.password ?? '');
+
+  if (!loginName || !password) {
+    throw new HttpError(400, 'Укажите никнейм (или почту) и пароль');
+  }
+  if (!loginLimiter(auth.clientIp(req))) {
+    throw new HttpError(429, 'Слишком много попыток входа. Попробуйте через 10 минут');
+  }
+
+  const account = store.findAccountByLogin(loginName);
+  const valid = account
+    ? await verifyPassword(password, account.password_hash)
+    : (await verifyPassword(password, await dummyHashPromise), false);
+
+  if (!account || !valid) {
+    throw new HttpError(401, 'Неверный никнейм или пароль');
+  }
+
+  store.touchLogin(account.id);
+  const session = store.createSession(account.id);
+  auth.setSessionCookie(req, res, session.token, session.expiresAt);
+
+  sendJson(res, 200, { account: accountPayload(account, req) });
+}
+
+async function logout(req, res) {
+  const token = auth.getSessionToken(req);
+  if (token) {
+    store.deleteSession(auth.hashToken(token));
+  }
+  auth.clearSessionCookie(req, res);
+  sendJson(res, 200, { ok: true });
+}
+
+function me(req, res) {
+  const session = auth.authenticateRequest(req);
+  sendJson(res, 200, {
+    account: session ? accountPayload(session.account, req) : null,
+    server: {
+      name: config.serverName,
+      apiLocation: apiLocation(req),
+      publicUrl: baseUrl(req),
+      skinDomains: skinDomains(req),
+    },
+  });
+}
+
+function publicConfig(req, res) {
+  sendJson(res, 200, {
+    serverName: config.serverName,
+    apiLocation: apiLocation(req),
+    publicUrl: baseUrl(req),
+    skinDomains: skinDomains(req),
+    stats: {
+      accounts: store.countAccounts(),
+    },
+  });
+}
+
+async function uploadSkin(req, res, url) {
+  const { account } = requireSession(req);
+  const model = url.searchParams.get('model') === 'slim' ? 'slim' : 'classic';
+
+  const contentType = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (contentType !== 'image/png') {
+    throw new HttpError(415, 'Ожидается PNG-файл (Content-Type: image/png)');
+  }
+
+  const buffer = await readBody(req, config.maxUploadBytes);
+  validatePng(buffer, 'skin');
+
+  const hash = saveTexture(buffer);
+  store.setSkin(account.id, hash, model);
+  gcTextures();
+
+  const updated = store.findAccountById(account.id);
+  sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
+}
+
+function deleteSkin(req, res) {
+  const { account } = requireSession(req);
+  store.clearSkin(account.id);
+  gcTextures();
+  const updated = store.findAccountById(account.id);
+  sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
+}
+
+async function updateSkinModel(req, res) {
+  const { account } = requireSession(req);
+  const body = await readJson(req, 4 * 1024);
+  const model = body.model;
+
+  if (model !== 'classic' && model !== 'slim') {
+    throw new HttpError(400, 'Модель скина должна быть classic или slim');
+  }
+
+  store.setSkinModel(account.id, model);
+  const updated = store.findAccountById(account.id);
+  sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
+}
+
+async function uploadCape(req, res) {
+  const { account } = requireSession(req);
+
+  const contentType = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (contentType !== 'image/png') {
+    throw new HttpError(415, 'Ожидается PNG-файл (Content-Type: image/png)');
+  }
+
+  const buffer = await readBody(req, config.maxUploadBytes);
+  validatePng(buffer, 'cape');
+
+  const hash = saveTexture(buffer);
+  store.setCape(account.id, hash);
+  gcTextures();
+
+  const updated = store.findAccountById(account.id);
+  sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
+}
+
+function deleteCape(req, res) {
+  const { account } = requireSession(req);
+  store.clearCape(account.id);
+  gcTextures();
+  const updated = store.findAccountById(account.id);
+  sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
+}
+
+async function changePassword(req, res) {
+  const { account, sessionHash } = requireSession(req);
+  const body = await readJson(req, 8 * 1024);
+  const currentPassword = String(body.currentPassword ?? '');
+  const newPassword = validatePassword(body.newPassword);
+
+  const valid = await verifyPassword(currentPassword, account.password_hash);
+  if (!valid) {
+    throw new HttpError(403, 'Текущий пароль указан неверно');
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  store.updatePassword(account.id, passwordHash);
+  store.deleteOtherSessions(account.id, sessionHash);
+
+  sendJson(res, 200, { ok: true });
+}
+
+async function removeAccount(req, res) {
+  const { account } = requireSession(req);
+  const body = await readJson(req, 8 * 1024);
+  const password = String(body.password ?? '');
+
+  const valid = await verifyPassword(password, account.password_hash);
+  if (!valid) {
+    throw new HttpError(403, 'Пароль указан неверно');
+  }
+
+  store.deleteAccount(account.id);
+  gcTextures();
+  auth.clearSessionCookie(req, res);
+  sendJson(res, 200, { ok: true });
+}
+
+const routes = [
+  ['POST', /^\/api\/register$/, register],
+  ['POST', /^\/api\/login$/, login],
+  ['POST', /^\/api\/logout$/, logout],
+  ['GET', /^\/api\/me$/, me],
+  ['GET', /^\/api\/config$/, publicConfig],
+  ['GET', /^\/api\/stats$/, publicConfig],
+  ['POST', /^\/api\/skin\/model$/, updateSkinModel],
+  ['POST', /^\/api\/skin$/, uploadSkin],
+  ['DELETE', /^\/api\/skin$/, deleteSkin],
+  ['POST', /^\/api\/cape$/, uploadCape],
+  ['DELETE', /^\/api\/cape$/, deleteCape],
+  ['POST', /^\/api\/password$/, changePassword],
+  ['DELETE', /^\/api\/account$/, removeAccount],
+];
+
+export async function handleWebApi(req, res, url) {
+  if (req.method === 'OPTIONS') {
+    sendEmpty(res, 204);
+    return true;
+  }
+
+  const method = req.method === 'HEAD' ? 'GET' : req.method;
+  const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  if (mutating) checkOrigin(req);
+
+  for (const [routeMethod, pattern, handler] of routes) {
+    if (routeMethod !== method) continue;
+    const match = pattern.exec(url.pathname);
+    if (!match) continue;
+    await handler(req, res, url);
+    return true;
+  }
+
+  sendJson(res, 404, { error: 'Метод API не найден' });
+  return true;
+}

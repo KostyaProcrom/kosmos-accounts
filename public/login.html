@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход — Kosmos</title>
+  <meta name="description" content="Войдите в аккаунт Kosmos и управляйте скином, плащом и игровым профилем Minecraft.">
+  <meta name="theme-color" content="#05040f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="module" src="/assets/js/page-login.js"></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Kosmos — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>KOSMOS</strong><small>MINECRAFT ACCOUNTS</small></span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="/#features">Возможности</a>
+        <a class="nav-link" href="/#connect">Подключение</a>
+        <span class="nav-auth" data-auth="guest">
+          <a class="nav-link" href="/register">Регистрация</a>
+        </span>
+        <span class="nav-auth nav-user" data-auth="user" hidden>
+          <a class="user-chip" href="/profile">
+            <canvas class="user-avatar" width="64" height="64" data-nav-avatar aria-hidden="true"></canvas>
+            <span data-nav-username>Игрок</span>
+          </a>
+          <button class="btn btn-ghost btn-sm" type="button" data-logout>Выйти</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-page">
+    <div class="container" style="display:grid;place-items:center;">
+      <section class="auth-card panel" aria-labelledby="authTitle">
+        <div class="auth-head">
+          <span class="auth-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+              <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+              <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+            </svg>
+          </span>
+          <h1 id="authTitle">С возвращением</h1>
+          <p>Войдите, чтобы открыть профиль, скин и плащ.</p>
+        </div>
+
+        <form class="form-grid" id="loginForm" novalidate>
+          <div class="alert alert-error" id="formAlert" role="alert" hidden></div>
+
+          <div class="field">
+            <label for="login">Никнейм или почта</label>
+            <input class="input" id="login" name="login" type="text" autocomplete="username" placeholder="Steve" required autofocus>
+          </div>
+
+          <div class="field">
+            <label for="password">Пароль</label>
+            <div class="input-wrap">
+              <input class="input has-toggle" id="password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+              <button class="password-toggle" type="button" data-toggle-password="password" aria-label="Показать пароль" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary btn-block btn-lg" type="submit" id="submitBtn">Войти в Kosmos</button>
+          </div>
+        </form>
+
+        <p class="auth-alt">Нет аккаунта? <a href="/register">Создать бесплатно</a></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
