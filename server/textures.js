@@ -7,6 +7,7 @@ import { HttpError } from './http.js';
 import { baseUrl, skinDomains } from './url.js';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const GIF_SIGNATURES = ['GIF87a', 'GIF89a'];
 const PRIVATE_KEY_PATH = path.join(keysDir, 'textures-private.pem');
 const PUBLIC_KEY_PATH = path.join(keysDir, 'textures-public.pem');
 
@@ -31,6 +32,39 @@ const keys = loadOrCreateKeys();
 
 export function publicKeyPem() {
   return keys.publicKey;
+}
+
+export function detectImageFormat(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 6) return null;
+  if (buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return 'png';
+  const signature = buffer.toString('ascii', 0, 6);
+  if (GIF_SIGNATURES.includes(signature)) return 'gif';
+  return null;
+}
+
+export function validateGif(buffer, kind) {
+  if (detectImageFormat(buffer) !== 'gif') {
+    throw new HttpError(400, 'Файл должен быть в формате GIF');
+  }
+  if (buffer.length < 13) {
+    throw new HttpError(400, 'Файл повреждён или не является GIF-изображением');
+  }
+
+  const width = buffer.readUInt16LE(6);
+  const height = buffer.readUInt16LE(8);
+
+  if (kind === 'cape') {
+    if (width !== 64 || height !== 32) {
+      throw new HttpError(
+        400,
+        `Плащ должен быть 64×32 пикселя. Загружен: ${width}×${height}`,
+      );
+    }
+  } else {
+    throw new Error(`GIF поддерживается только для плаща, не для ${kind}`);
+  }
+
+  return { width, height };
 }
 
 export function validatePng(buffer, kind) {
@@ -71,21 +105,30 @@ export function validatePng(buffer, kind) {
   return { width, height };
 }
 
-export function saveTexture(buffer) {
+export function saveTexture(buffer, extension = 'png') {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
-  const filePath = path.join(texturesDir, `${hash}.png`);
+  const ext = extension === 'gif' ? 'gif' : 'png';
+  const filePath = path.join(texturesDir, `${hash}.${ext}`);
   if (!fs.existsSync(filePath)) {
     fs.writeFileSync(filePath, buffer);
   }
   return hash;
 }
 
-export function textureUrl(req, hash) {
-  return `${baseUrl(req)}/textures/${hash}.png`;
+// Формат определяется по сохранённому файлу: PNG — по умолчанию,
+// GIF — если для этого хэша лежит .gif.
+export function textureExtension(hash) {
+  if (!hash) return 'png';
+  return fs.existsSync(path.join(texturesDir, `${hash}.gif`)) ? 'gif' : 'png';
+}
+
+export function textureUrl(req, hash, extension) {
+  const ext = extension || textureExtension(hash);
+  return `${baseUrl(req)}/textures/${hash}.${ext}`;
 }
 
 export function skinUrl(req, account) {
-  return account.skin_hash ? textureUrl(req, account.skin_hash) : null;
+  return account.skin_hash ? textureUrl(req, account.skin_hash, 'png') : null;
 }
 
 export function capeUrl(req, account) {
@@ -137,10 +180,11 @@ export function gcTextures() {
       .all();
     const referenced = new Set(rows.map((row) => row.hash));
 
+    const textureFile = /^([a-f0-9]{64})\.(png|gif)$/;
     for (const file of fs.readdirSync(texturesDir)) {
-      if (!file.endsWith('.png')) continue;
-      const hash = file.slice(0, -4);
-      if (!referenced.has(hash)) {
+      const match = textureFile.exec(file);
+      if (!match) continue;
+      if (!referenced.has(match[1])) {
         fs.rmSync(path.join(texturesDir, file), { force: true });
       }
     }

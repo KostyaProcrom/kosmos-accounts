@@ -20,9 +20,11 @@ import {
 import { hashPassword, verifyPassword } from '../passwords.js';
 import {
   capeUrl,
+  detectImageFormat,
   gcTextures,
   saveTexture,
   skinUrl,
+  validateGif,
   validatePng,
 } from '../textures.js';
 import {
@@ -221,14 +223,22 @@ async function uploadCape(req, res) {
     .split(';')[0]
     .trim()
     .toLowerCase();
-  if (contentType !== 'image/png') {
-    throw new HttpError(415, 'Ожидается PNG-файл (Content-Type: image/png)');
+  if (contentType !== 'image/png' && contentType !== 'image/gif') {
+    throw new HttpError(415, 'Ожидается PNG или GIF (Content-Type: image/png или image/gif)');
   }
 
   const buffer = await readBody(req, config.maxUploadBytes);
-  validatePng(buffer, 'cape');
+  const format = detectImageFormat(buffer);
 
-  const hash = saveTexture(buffer);
+  if (format === 'png') {
+    validatePng(buffer, 'cape');
+  } else if (format === 'gif') {
+    validateGif(buffer, 'cape');
+  } else {
+    throw new HttpError(400, 'Плащ должен быть PNG или GIF-изображением');
+  }
+
+  const hash = saveTexture(buffer, format);
   store.setCape(account.id, hash);
   gcTextures();
 

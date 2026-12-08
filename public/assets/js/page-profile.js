@@ -131,10 +131,21 @@ function startProfile(me) {
     renderNav(account);
   }
 
-  function setupUpload({ inputId, dropzoneId, width, height, endpoint, successMessage }) {
+  function setupUpload({
+    inputId,
+    dropzoneId,
+    width,
+    height,
+    endpoint,
+    successMessage,
+    formats = ['png'],
+  }) {
     const input = qs(`#${inputId}`);
     const dropzone = qs(`#${dropzoneId}`);
     if (!input || !dropzone) return;
+
+    const formatLabel = formats.includes('gif') ? 'PNG или GIF' : 'PNG';
+    const allowedMimes = formats.map((format) => `image/${format}`);
 
     const upload = async (file) => {
       if (!file) return;
@@ -143,18 +154,23 @@ function startProfile(me) {
         showToast('Файл больше 1 МБ. Уменьшите размер текстуры', 'error');
         return;
       }
-      if (file.type && file.type !== 'image/png') {
-        showToast('Нужен файл в формате PNG', 'error');
+      if (file.type && !allowedMimes.includes(file.type)) {
+        showToast(`Нужен файл в формате ${formatLabel}`, 'error');
         return;
       }
 
+      let format = 'png';
       try {
-        const meta = await readPngMeta(file);
+        const meta = await readImageMeta(file);
+        if (!formats.includes(meta.format)) {
+          throw new Error(`Нужен файл в формате ${formatLabel}`);
+        }
         if (meta.width !== width || meta.height !== height) {
           throw new Error(
-            `Нужен PNG ${width}×${height} пикселей. Выбран файл ${meta.width}×${meta.height}`,
+            `Нужен ${formatLabel} ${width}×${height} пикселей. Выбран файл ${meta.width}×${meta.height}`,
           );
         }
+        format = meta.format;
       } catch (error) {
         showToast(error.message, 'error');
         return;
@@ -167,7 +183,7 @@ function startProfile(me) {
         const data = await api(endpoint(), {
           method: 'POST',
           body: file,
-          headers: { 'Content-Type': 'image/png' },
+          headers: { 'Content-Type': `image/${format}` },
         });
         account = data.account;
         render();
@@ -228,6 +244,7 @@ function startProfile(me) {
     height: 32,
     endpoint: () => '/api/cape',
     successMessage: 'Плащ обновлён',
+    formats: ['png', 'gif'],
   });
 
   qsa('[data-model]').forEach((button) => {
@@ -365,20 +382,38 @@ function startProfile(me) {
   render();
 }
 
-async function readPngMeta(file) {
+async function readImageMeta(file) {
   const buffer = await file.arrayBuffer();
   if (buffer.byteLength < 24) {
-    throw new Error('Файл повреждён или не является PNG');
+    throw new Error('Файл повреждён или не является изображением');
   }
   const view = new DataView(buffer);
-  if (view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a) {
-    throw new Error('Файл должен быть в формате PNG');
+
+  if (view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a) {
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    if (!width || !height) {
+      throw new Error('Не удалось определить размер изображения');
+    }
+    return { width, height, format: 'png' };
   }
 
-  const width = view.getUint32(16);
-  const height = view.getUint32(20);
-  if (!width || !height) {
-    throw new Error('Не удалось определить размер изображения');
+  const signature = String.fromCharCode(
+    view.getUint8(0),
+    view.getUint8(1),
+    view.getUint8(2),
+    view.getUint8(3),
+    view.getUint8(4),
+    view.getUint8(5),
+  );
+  if (signature === 'GIF87a' || signature === 'GIF89a') {
+    const width = view.getUint16(6, true);
+    const height = view.getUint16(8, true);
+    if (!width || !height) {
+      throw new Error('Не удалось определить размер изображения');
+    }
+    return { width, height, format: 'gif' };
   }
-  return { width, height };
+
+  throw new Error('Файл должен быть в формате PNG или GIF');
 }

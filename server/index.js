@@ -129,10 +129,11 @@ async function serveAsset(req, res, pathname) {
 }
 
 async function serveTexture(req, res, pathname) {
-  const match = /^\/textures\/([a-f0-9]{64})\.png$/.exec(pathname);
+  const match = /^\/textures\/([a-f0-9]{64})\.(png|gif)$/.exec(pathname);
   if (!match) return false;
 
-  const filePath = path.join(config.dataDir, 'textures', `${match[1]}.png`);
+  const extension = match[2];
+  const filePath = path.join(config.dataDir, 'textures', `${match[1]}.${extension}`);
   let stat;
   try {
     stat = await fs.promises.stat(filePath);
@@ -142,7 +143,7 @@ async function serveTexture(req, res, pathname) {
   if (!stat.isFile()) return false;
 
   res.writeHead(200, {
-    'Content-Type': 'image/png',
+    'Content-Type': extension === 'gif' ? 'image/gif' : 'image/png',
     'Content-Length': stat.size,
     'Cache-Control': 'public, max-age=31536000, immutable',
     'Access-Control-Allow-Origin': '*',
