@@ -34,6 +34,27 @@ export function publicKeyPem() {
   return keys.publicKey;
 }
 
+const CAPE_MIN_WIDTH = 64;
+const CAPE_MAX_WIDTH = 512;
+
+// Плащ — это атлас 2:1. Стандарт 64×32, максимум 512×256.
+// Пропорция сохраняет расположение областей при любом масштабе.
+function validateCapeDimensions(width, height) {
+  const proportional = width === height * 2;
+  const inRange =
+    width >= CAPE_MIN_WIDTH &&
+    width <= CAPE_MAX_WIDTH &&
+    height >= CAPE_MIN_WIDTH / 2 &&
+    height <= CAPE_MAX_WIDTH / 2;
+
+  if (!proportional || !inRange) {
+    throw new HttpError(
+      400,
+      `Плащ должен быть пропорции 2:1, от 64×32 до 512×256. Загружен: ${width}×${height}`,
+    );
+  }
+}
+
 export function detectImageFormat(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 6) return null;
   if (buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return 'png';
@@ -54,12 +75,7 @@ export function validateGif(buffer, kind) {
   const height = buffer.readUInt16LE(8);
 
   if (kind === 'cape') {
-    if (width !== 64 || height !== 32) {
-      throw new HttpError(
-        400,
-        `Плащ должен быть 64×32 пикселя. Загружен: ${width}×${height}`,
-      );
-    }
+    validateCapeDimensions(width, height);
   } else {
     throw new Error(`GIF поддерживается только для плаща, не для ${kind}`);
   }
@@ -92,12 +108,7 @@ export function validatePng(buffer, kind) {
       );
     }
   } else if (kind === 'cape') {
-    if (width !== 64 || height !== 32) {
-      throw new HttpError(
-        400,
-        `Плащ должен быть 64×32 пикселя. Загружен: ${width}×${height}`,
-      );
-    }
+    validateCapeDimensions(width, height);
   } else {
     throw new Error(`Unknown texture kind: ${kind}`);
   }

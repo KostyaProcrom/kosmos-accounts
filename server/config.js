@@ -39,5 +39,6 @@ export const config = {
     .filter(Boolean),
   sessionCookie: 'kosmos_session',
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
-  maxUploadBytes: 1024 * 1024,
+  // HD-плащи 512×256 и анимированные GIF бывают крупнее 1 МБ.
+  maxUploadBytes: 5 * 1024 * 1024,
 };

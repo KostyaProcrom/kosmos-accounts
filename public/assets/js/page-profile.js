@@ -13,6 +13,8 @@ import {
   showToast,
 } from './ui.js';
 
+const MAX_TEXTURE_BYTES = 5 * 1024 * 1024;
+
 const me = await initShell();
 
 if (!me.account) {
@@ -134,11 +136,10 @@ function startProfile(me) {
   function setupUpload({
     inputId,
     dropzoneId,
-    width,
-    height,
     endpoint,
     successMessage,
     formats = ['png'],
+    validateSize,
   }) {
     const input = qs(`#${inputId}`);
     const dropzone = qs(`#${dropzoneId}`);
@@ -150,8 +151,8 @@ function startProfile(me) {
     const upload = async (file) => {
       if (!file) return;
 
-      if (file.size > 1024 * 1024) {
-        showToast('Файл больше 1 МБ. Уменьшите размер текстуры', 'error');
+      if (file.size > MAX_TEXTURE_BYTES) {
+        showToast('Файл больше 5 МБ. Уменьшите размер текстуры', 'error');
         return;
       }
       if (file.type && !allowedMimes.includes(file.type)) {
@@ -165,11 +166,8 @@ function startProfile(me) {
         if (!formats.includes(meta.format)) {
           throw new Error(`Нужен файл в формате ${formatLabel}`);
         }
-        if (meta.width !== width || meta.height !== height) {
-          throw new Error(
-            `Нужен ${formatLabel} ${width}×${height} пикселей. Выбран файл ${meta.width}×${meta.height}`,
-          );
-        }
+        const sizeError = validateSize(meta);
+        if (sizeError) throw new Error(sizeError);
         format = meta.format;
       } catch (error) {
         showToast(error.message, 'error');
@@ -231,20 +229,27 @@ function startProfile(me) {
   setupUpload({
     inputId: 'skinFile',
     dropzoneId: 'skinDropzone',
-    width: 64,
-    height: 64,
     endpoint: () => `/api/skin?model=${encodeURIComponent(account.skinModel)}`,
     successMessage: 'Скин обновлён',
+    validateSize: (meta) =>
+      meta.width === 64 && meta.height === 64
+        ? null
+        : `Нужен PNG 64×64 пикселей. Выбран файл ${meta.width}×${meta.height}`,
   });
 
   setupUpload({
     inputId: 'capeFile',
     dropzoneId: 'capeDropzone',
-    width: 64,
-    height: 32,
     endpoint: () => '/api/cape',
     successMessage: 'Плащ обновлён',
     formats: ['png', 'gif'],
+    validateSize: (meta) => {
+      const proportional = meta.width === meta.height * 2;
+      const inRange = meta.width >= 64 && meta.width <= 512;
+      return proportional && inRange
+        ? null
+        : `Плащ должен быть 2:1, от 64×32 до 512×256. Выбран файл ${meta.width}×${meta.height}`;
+    },
   });
 
   qsa('[data-model]').forEach((button) => {

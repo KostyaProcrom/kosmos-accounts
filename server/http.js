@@ -69,7 +69,7 @@ export function readBody(req, limit = 1024 * 1024) {
         chunks.length = 0;
         finish(
           reject,
-          new HttpError(413, 'Файл слишком большой. Максимальный размер — 1 МБ'),
+          new HttpError(413, 'Тело запроса слишком большое'),
         );
         return;
       }
