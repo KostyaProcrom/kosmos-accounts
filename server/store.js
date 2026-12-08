@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { config } from './config.js';
 import { db } from './db.js';
+import { normalizeRole, permissionsFor } from './roles.js';
 
 const statements = {
   insertAccount: db.prepare(`
@@ -26,8 +27,10 @@ const statements = {
   ),
   updateCape: db.prepare('UPDATE accounts SET cape_hash = ?, updated_at = ? WHERE id = ?'),
   updateSkinModel: db.prepare('UPDATE accounts SET skin_model = ?, updated_at = ? WHERE id = ?'),
+  updateRole: db.prepare('UPDATE accounts SET role = ?, updated_at = ? WHERE id = ?'),
   deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
   countAccounts: db.prepare('SELECT COUNT(*) AS count FROM accounts'),
+  listAccounts: db.prepare('SELECT * FROM accounts ORDER BY created_at DESC, id DESC'),
 
   insertSession: db.prepare(
     'INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
@@ -75,9 +78,22 @@ export function isOwnerUsername(username) {
   return config.ownerUsernames.includes(String(username).toLowerCase());
 }
 
+export function resolveRole(account) {
+  if (!account) return 'user';
+  if (isOwnerUsername(account.username)) return 'owner';
+  return normalizeRole(account.role);
+}
+
 export function isOwner(account) {
-  if (!account) return false;
-  return account.role === 'owner' || isOwnerUsername(account.username);
+  return resolveRole(account) === 'owner';
+}
+
+export function setRole(accountId, role) {
+  statements.updateRole.run(normalizeRole(role), Date.now(), accountId);
+}
+
+export function listAccounts() {
+  return statements.listAccounts.all();
 }
 
 // Присваивает роль owner уже существующим аккаунтам владельцев.
@@ -262,16 +278,26 @@ export function hasRecentJoin(serverId, accountId, maxAgeMs = 120_000) {
 }
 
 export function publicAccount(account) {
-  const owner = isOwner(account);
+  const role = resolveRole(account);
   return {
     uuid: account.uuid,
     username: account.username,
     email: account.email,
-    role: owner ? 'owner' : account.role,
-    isOwner: owner,
+    role,
+    permissions: permissionsFor(role),
+    isOwner: role === 'owner',
+    isAdmin: role === 'admin',
     skinModel: account.skin_model,
     hasSkin: Boolean(account.skin_hash),
     hasCape: Boolean(account.cape_hash),
     createdAt: Number(account.created_at),
+  };
+}
+
+export function adminAccount(account) {
+  return {
+    ...publicAccount(account),
+    lastLoginAt: account.last_login_at ? Number(account.last_login_at) : null,
+    updatedAt: Number(account.updated_at),
   };
 }

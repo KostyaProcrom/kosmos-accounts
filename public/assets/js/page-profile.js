@@ -1,13 +1,14 @@
 import { api } from './api.js';
 import { SkinViewer, drawAvatar } from './skin3d.js';
 import {
-  createOwnerTick,
   formatDate,
+  hasPermission,
   initShell,
   qs,
   qsa,
   renderNav,
-  renderOwnerTick,
+  renderRoleBadge,
+  renderVerifiedTick,
   setBusy,
   showToast,
 } from './ui.js';
@@ -48,7 +49,7 @@ function startProfile(me) {
     const usernameNode = qs('#profileUsername');
     if (usernameNode) {
       usernameNode.textContent = account.username;
-      renderOwnerTick(usernameNode, account);
+      renderVerifiedTick(usernameNode, account);
     }
 
     const uuidNode = qs('#uuidCode');
@@ -61,22 +62,10 @@ function startProfile(me) {
     if (createdNode) createdNode.textContent = formatDate(account.createdAt);
 
     const roleNode = qs('#roleBadge');
-    if (roleNode) {
-      roleNode.replaceChildren();
-      roleNode.classList.remove('badge-owner');
+    if (roleNode) renderRoleBadge(roleNode, account);
 
-      if (account.role === 'owner') {
-        roleNode.classList.add('badge-owner');
-        roleNode.title = 'Владелец Kosmos';
-        roleNode.append(createOwnerTick(), document.createTextNode('owner'));
-      } else if (account.role === 'admin') {
-        roleNode.title = 'Администратор Kosmos';
-        roleNode.append('Администратор');
-      } else {
-        roleNode.title = 'Игрок Kosmos';
-        roleNode.append('Игрок');
-      }
-    }
+    const adminLink = qs('#adminLink');
+    if (adminLink) adminLink.hidden = !hasPermission(account, 'admin.access');
 
     const modelLabel = qs('#skinModelLabel');
     if (modelLabel) {

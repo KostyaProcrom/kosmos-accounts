@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Админ-панель — Kosmos</title>
+  <meta name="description" content="Управление аккаунтами Kosmos: роли, администраторы и владельцы.">
+  <meta name="theme-color" content="#05040f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="module" src="/assets/js/page-admin.js"></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="page-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Kosmos — на главную">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>KOSMOS</strong><small>MINECRAFT ACCOUNTS</small></span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="nav-link" href="/">На главную</a>
+        <a class="nav-link" href="/profile">Профиль</a>
+        <span class="nav-auth nav-user" data-auth="user" hidden>
+          <a class="user-chip" href="/profile">
+            <canvas class="user-avatar" width="64" height="64" data-nav-avatar aria-hidden="true"></canvas>
+            <span data-nav-username>Игрок</span>
+          </a>
+          <button class="btn btn-ghost btn-sm" type="button" data-logout>Выйти</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container admin-page">
+    <section class="admin-hero">
+      <div>
+        <p class="eyebrow" style="margin-bottom:6px;">Управление Kosmos</p>
+        <h1>Админ-панель</h1>
+        <p class="admin-sub">Роли, администраторы и владельцы. Владелец имеет все права без ограничений.</p>
+      </div>
+      <div class="admin-stats" aria-label="Статистика аккаунтов">
+        <div class="stat-card"><b id="statAccounts">—</b><span>всего</span></div>
+        <div class="stat-card stat-owner"><b id="statOwners">—</b><span>owner</span></div>
+        <div class="stat-card stat-admin"><b id="statAdmins">—</b><span>admin</span></div>
+        <div class="stat-card"><b id="statPlayers">—</b><span>игроки</span></div>
+      </div>
+    </section>
+
+    <section class="panel admin-panel" aria-labelledby="accountsTitle">
+      <div class="panel-head">
+        <h2 id="accountsTitle">Аккаунты</h2>
+        <span class="badge" id="accountsCount">—</span>
+      </div>
+      <p class="panel-sub">Смена роли применяется сразу. Нельзя менять собственную роль и трогать владельцев без прав owner.</p>
+
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">Аккаунт</th>
+              <th scope="col">Почта</th>
+              <th scope="col">Роль</th>
+              <th scope="col">Создан</th>
+              <th scope="col"><span class="sr-only">Действия</span></th>
+            </tr>
+          </thead>
+          <tbody id="accountsBody"></tbody>
+        </table>
+      </div>
+
+      <p class="admin-empty" id="adminEmpty" hidden>Пока нет аккаунтов.</p>
+      <p class="admin-loading" id="adminLoading">Загружаем аккаунты…</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="8.5" fill="#a78bfa"/>
+            <ellipse cx="24" cy="24" rx="18" ry="7" stroke="#22d3ee" stroke-opacity=".78" stroke-width="2" transform="rotate(-28 24 24)"/>
+            <circle cx="38" cy="15" r="2.4" fill="#f472b6"/>
+          </svg>
+        </span>
+        KOSMOS
+      </span>
+      <p>Система аккаунтов для Minecraft</p>
+      <p>© 2026 Kosmos</p>
+    </div>
+  </footer>
+</body>
+</html>

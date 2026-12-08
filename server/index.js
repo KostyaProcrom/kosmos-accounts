@@ -20,6 +20,7 @@ const PAGES = {
   '/login': 'login.html',
   '/register': 'register.html',
   '/profile': 'profile.html',
+  '/admin': 'admin.html',
   '/404': '404.html',
 };
 

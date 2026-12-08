@@ -10,6 +10,13 @@ import {
 } from '../http.js';
 import * as auth from '../auth.js';
 import * as store from '../store.js';
+import {
+  ALL_PERMISSIONS,
+  ROLES,
+  canChangeRole,
+  canDeleteAccount,
+  hasPermission,
+} from '../roles.js';
 import { hashPassword, verifyPassword } from '../passwords.js';
 import {
   capeUrl,
@@ -37,10 +44,27 @@ function accountPayload(account, req) {
   };
 }
 
+function adminAccountPayload(account, req) {
+  return {
+    ...store.adminAccount(account),
+    skinUrl: skinUrl(req, account),
+    capeUrl: capeUrl(req, account),
+  };
+}
+
 function requireSession(req) {
   const session = auth.authenticateRequest(req);
   if (!session) throw new HttpError(401, 'Требуется вход в аккаунт');
   return session;
+}
+
+function requirePermission(req, permission) {
+  const session = requireSession(req);
+  const role = store.resolveRole(session.account);
+  if (!hasPermission(role, permission)) {
+    throw new HttpError(403, 'Недостаточно прав');
+  }
+  return { ...session, role };
 }
 
 function checkOrigin(req) {
@@ -254,6 +278,73 @@ async function removeAccount(req, res) {
   sendJson(res, 200, { ok: true });
 }
 
+function adminOverview(req, res) {
+  requirePermission(req, 'admin.access');
+  const accounts = store.listAccounts().map((account) => adminAccountPayload(account, req));
+
+  sendJson(res, 200, {
+    accounts,
+    roles: ROLES,
+    permissions: ALL_PERMISSIONS,
+    stats: {
+      accounts: accounts.length,
+      owners: accounts.filter((account) => account.role === 'owner').length,
+      admins: accounts.filter((account) => account.role === 'admin').length,
+      players: accounts.filter((account) => account.role === 'user').length,
+    },
+  });
+}
+
+async function adminSetRole(req, res) {
+  const { account: actor } = requirePermission(req, 'accounts.role');
+  const body = await readJson(req, 8 * 1024);
+  const uuid = String(body.uuid ?? '').trim();
+  const role = String(body.role ?? '');
+
+  if (!ROLES.includes(role)) {
+    throw new HttpError(400, 'Неизвестная роль');
+  }
+
+  const target = store.findAccountByUuid(uuid);
+  if (!target) throw new HttpError(404, 'Аккаунт не найден');
+
+  const allowed = canChangeRole({
+    actorRole: store.resolveRole(actor),
+    actorUuid: actor.uuid,
+    targetUuid: target.uuid,
+    targetRole: store.resolveRole(target),
+    nextRole: role,
+  });
+  if (!allowed) {
+    throw new HttpError(403, 'Недостаточно прав для смены этой роли');
+  }
+
+  store.setRole(target.id, role);
+  const updated = store.findAccountById(target.id);
+  sendJson(res, 200, { ok: true, account: adminAccountPayload(updated, req) });
+}
+
+function adminDeleteAccount(req, res, url) {
+  const { account: actor } = requirePermission(req, 'accounts.delete');
+  const uuid = url.pathname.split('/').pop();
+  const target = store.findAccountByUuid(uuid);
+  if (!target) throw new HttpError(404, 'Аккаунт не найден');
+
+  const allowed = canDeleteAccount({
+    actorRole: store.resolveRole(actor),
+    actorUuid: actor.uuid,
+    targetUuid: target.uuid,
+    targetRole: store.resolveRole(target),
+  });
+  if (!allowed) {
+    throw new HttpError(403, 'Недостаточно прав для удаления этого аккаунта');
+  }
+
+  store.deleteAccount(target.id);
+  gcTextures();
+  sendJson(res, 200, { ok: true });
+}
+
 const routes = [
   ['POST', /^\/api\/register$/, register],
   ['POST', /^\/api\/login$/, login],
@@ -268,6 +359,9 @@ const routes = [
   ['DELETE', /^\/api\/cape$/, deleteCape],
   ['POST', /^\/api\/password$/, changePassword],
   ['DELETE', /^\/api\/account$/, removeAccount],
+  ['GET', /^\/api\/admin\/overview$/, adminOverview],
+  ['POST', /^\/api\/admin\/role$/, adminSetRole],
+  ['DELETE', /^\/api\/admin\/accounts\/[a-f0-9-]{32,36}$/i, adminDeleteAccount],
 ];
 
 export async function handleWebApi(req, res, url) {

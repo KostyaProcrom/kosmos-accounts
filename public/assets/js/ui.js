@@ -9,31 +9,61 @@ export function qsa(selector, root = document) {
   return [...root.querySelectorAll(selector)];
 }
 
-const OWNER_TICK_SVG = `
+const VERIFIED_TICK_SVG = `
   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.16"/>
+    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.18"/>
     <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/>
     <path d="m8 12.3 2.6 2.6L16.5 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 
-export function isOwnerAccount(account) {
-  return Boolean(account) && (account.role === 'owner' || account.isOwner === true);
+export function hasPermission(account, permission) {
+  if (!account || !permission) return false;
+  if (account.role === 'owner') return true;
+  const list = Array.isArray(account.permissions) ? account.permissions : [];
+  return list.includes('*') || list.includes(permission);
 }
 
-export function createOwnerTick(title = 'Владелец Kosmos') {
+export function isPrivilegedAccount(account) {
+  if (!account) return false;
+  return account.role === 'owner' || account.role === 'admin' || hasPermission(account, 'admin.access');
+}
+
+export function createVerifiedTick(account) {
+  const owner = account?.role === 'owner';
+  const title = owner ? 'Владелец Kosmos — все права' : 'Администратор Kosmos';
   const tick = document.createElement('span');
-  tick.className = 'owner-tick';
+  tick.className = `verified-tick verified-${owner ? 'owner' : 'admin'}`;
   tick.setAttribute('role', 'img');
   tick.setAttribute('aria-label', title);
   tick.title = title;
-  tick.innerHTML = OWNER_TICK_SVG;
+  tick.innerHTML = VERIFIED_TICK_SVG;
   return tick;
 }
 
-export function renderOwnerTick(host, account, title = 'Владелец Kosmos') {
+export function renderVerifiedTick(host, account) {
   if (!host) return;
-  host.querySelectorAll(':scope > .owner-tick').forEach((node) => node.remove());
-  if (isOwnerAccount(account)) host.appendChild(createOwnerTick(title));
+  host.querySelectorAll(':scope > .verified-tick').forEach((node) => node.remove());
+  if (isPrivilegedAccount(account)) host.appendChild(createVerifiedTick(account));
+}
+
+export function renderRoleBadge(node, account) {
+  if (!node) return;
+
+  node.replaceChildren();
+  node.classList.remove('badge-owner', 'badge-admin');
+
+  if (account?.role === 'owner') {
+    node.classList.add('badge-owner');
+    node.title = 'Владелец Kosmos — все права';
+    node.append(createVerifiedTick(account), document.createTextNode('owner'));
+  } else if (account?.role === 'admin') {
+    node.classList.add('badge-admin');
+    node.title = 'Администратор Kosmos';
+    node.append(createVerifiedTick(account), document.createTextNode('admin'));
+  } else {
+    node.title = 'Игрок Kosmos';
+    node.append('Игрок');
+  }
 }
 
 let toastStack = null;
@@ -161,7 +191,7 @@ export function renderNav(account) {
 
   qsa('[data-nav-username]').forEach((node) => {
     node.textContent = account.username;
-    renderOwnerTick(node, account);
+    renderVerifiedTick(node, account);
   });
   qsa('[data-nav-avatar]').forEach((canvas) => {
     drawAvatar(canvas, account.skinUrl, 30);

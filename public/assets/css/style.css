@@ -1421,26 +1421,31 @@ pre {
   color: #67e8f9;
 }
 
-/* Галочка владельца проекта */
-.owner-tick {
+/* Зелёная галочка подтверждённой роли (admin / owner) */
+.verified-tick {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 16px;
   height: 16px;
   margin-left: 4px;
-  color: #fcd34d;
-  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45));
+  color: #34d399;
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.5));
   vertical-align: middle;
   flex: none;
 }
 
-.owner-tick svg {
+.verified-tick svg {
   width: 100%;
   height: 100%;
 }
 
-.profile-identity h1 .owner-tick {
+.verified-owner {
+  color: #4ade80;
+  filter: drop-shadow(0 0 8px rgba(74, 222, 128, 0.6));
+}
+
+.profile-identity h1 .verified-tick {
   width: 0.82em;
   height: 0.82em;
   margin-left: 0.16em;
@@ -1448,13 +1453,21 @@ pre {
 }
 
 .badge-owner {
-  border-color: rgba(251, 191, 36, 0.38);
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(244, 114, 182, 0.1));
-  color: #fcd34d;
+  border-color: rgba(74, 222, 128, 0.4);
+  background: linear-gradient(135deg, rgba(74, 222, 128, 0.16), rgba(34, 211, 238, 0.1));
+  color: #86efac;
   text-transform: lowercase;
 }
 
-.badge-owner .owner-tick {
+.badge-admin {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.09);
+  color: #6ee7b7;
+  text-transform: lowercase;
+}
+
+.badge-owner .verified-tick,
+.badge-admin .verified-tick {
   width: 13px;
   height: 13px;
   margin-left: 0;
@@ -2198,5 +2211,223 @@ pre {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Админ-панель
+   -------------------------------------------------------------------------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.admin-page {
+  padding-top: 42px;
+}
+
+.admin-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 26px;
+  flex-wrap: wrap;
+}
+
+.admin-hero h1 {
+  margin: 2px 0 6px;
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem);
+}
+
+.admin-sub {
+  max-width: 56ch;
+  color: var(--muted-2);
+  font-size: 0.85rem;
+}
+
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(90px, 1fr));
+  gap: 10px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 96px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.stat-card b {
+  color: var(--text);
+  font-size: 1.3rem;
+  line-height: 1.1;
+}
+
+.stat-card span {
+  color: var(--muted-2);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stat-owner b {
+  color: #86efac;
+}
+
+.stat-admin b {
+  color: #6ee7b7;
+}
+
+.admin-panel {
+  padding: 22px;
+}
+
+.admin-table-wrap {
+  margin-top: 6px;
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.admin-table th {
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted-2);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.admin-table td {
+  padding: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.85rem;
+  vertical-align: middle;
+}
+
+.admin-table tr:last-child td {
+  border-bottom: none;
+}
+
+.account-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #15122c;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.account-name .badge-you {
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 0.6rem;
+}
+
+.account-uuid {
+  color: var(--muted-2);
+  font-size: 0.65rem;
+}
+
+.account-email {
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.account-created {
+  color: var(--muted-2);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.account-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.role-select {
+  padding: 7px 30px 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.04);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+  color: var(--text);
+  color-scheme: dark;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.role-select option {
+  background: #15122c;
+  color: var(--text);
+}
+
+.role-select:focus-visible {
+  outline: 2px solid rgba(52, 211, 153, 0.5);
+  outline-offset: 1px;
+}
+
+.role-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-empty,
+.admin-loading {
+  padding: 12px;
+  color: var(--muted-2);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 720px) {
+  .admin-stats {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
