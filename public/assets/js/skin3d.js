@@ -323,8 +323,10 @@ export class SkinViewer {
     this.capeEl.style.transformOrigin = '50% 0';
     // rotateY(180deg) разворачивает внешнюю сторону плаща к зрителю,
     // когда персонаж стоит спиной: иначе рисунок был бы зеркальным.
+    // Верх плаща крепится к линии плеч: центр тела находится в y = 0,
+    // его верхняя грань — на y = -6.
     this.capeEl.style.transform =
-      'translate3d(calc(var(--u) * -5), 0, calc(var(--u) * -2.35)) rotateX(-10.8deg) rotateY(180deg)';
+      'translate3d(calc(var(--u) * -5), calc(var(--u) * -6), calc(var(--u) * -2.35)) rotateX(-10.8deg) rotateY(180deg)';
     this.capeEl.style.backgroundSize = 'calc(var(--u) * 64) calc(var(--u) * 32)';
     this.capeEl.style.backgroundPosition = 'calc(var(--u) * -1) calc(var(--u) * -1)';
     this.root.appendChild(this.capeEl);
