@@ -2,7 +2,10 @@ services:
   - type: web
     name: kosmos-accounts
     runtime: node
-    plan: starter
+    # Бесплатный план: файловая система временная, данные SQLite
+    # сбрасываются при деплое и перезапуске.
+    # Для сохранения данных используйте plan: starter и диск ниже.
+    plan: free
     buildCommand: npm install --omit=dev
     startCommand: node server/index.js
     healthCheckPath: /api/config
@@ -10,15 +13,19 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: KOSMOS_DATA_DIR
-        value: /var/data
       - key: SERVER_NAME
         value: Kosmos
       # PUBLIC_URL можно не задавать: Render передаёт RENDER_EXTERNAL_URL.
       # Если используете свой домен, раскомментируйте и укажите его:
       # - key: PUBLIC_URL
       #   value: https://kosmos.example.com
-    disk:
-      name: kosmos-data
-      mountPath: /var/data
-      sizeGB: 1
+    #
+    # Для постоянного хранения SQLite (тариф Starter):
+    # plan: starter
+    # envVars:
+    #   - key: KOSMOS_DATA_DIR
+    #     value: /var/data
+    # disk:
+    #   name: kosmos-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

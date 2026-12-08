@@ -65,8 +65,8 @@ npm run smoke
 
 ## Публикация на Render
 
-В репозитории есть готовый Blueprint `render.yaml`: веб-сервис Node.js,
-health-check `/api/config` и постоянный диск для SQLite в `/var/data`.
+В репозитории есть готовый Blueprint `render.yaml` для бесплатного
+веб-сервиса Node.js с health-check `/api/config`.
 
 1. Откройте [Deploy to Render](https://render.com/deploy?repo=https://github.com/KostyaProcrom/kosmos-accounts)
    или в [Render](https://dashboard.render.com/) выберите **New → Blueprint**.
@@ -75,10 +75,15 @@ health-check `/api/config` и постоянный диск для SQLite в `/v
 3. Нажмите **Apply**. После сборки сайт будет доступен по адресу
    `https://kosmos-accounts.onrender.com` (имя может отличаться).
 
-Важно: постоянные диски на Render доступны на платных инстансах
-(`plan: starter`). На бесплатном плане без диска SQLite-база и ключи будут
-сбрасываться при каждом перезапуске или деплое. Для реальных аккаунтов
-используйте Starter с диском либо перейдите на PostgreSQL.
+Если создаёте сервис вручную: **Web Services → New Web Service**, runtime
+Node, build `npm install --omit=dev`, start `node server/index.js`,
+instance type **Free**.
+
+Важно: на бесплатном плане нет постоянного диска. SQLite-база, ключи и
+текстуры сбрасываются при каждом деплое/перезапуске, а сервис засыпает после
+простоя. Для реальных аккаунтов включите `plan: starter` и диск `/var/data`
+(готовый блок есть в комментариях `render.yaml`) либо перейдите на внешнюю
+PostgreSQL (Neon/Supabase) — потребуется адаптация слоя данных.
 
 `PUBLIC_URL` на Render можно не задавать: сервер автоматически использует
 `RENDER_EXTERNAL_URL`. Если подключили свой домен, задайте `PUBLIC_URL`
