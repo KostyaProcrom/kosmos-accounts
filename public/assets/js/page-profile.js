@@ -1,11 +1,13 @@
 import { api } from './api.js';
 import { SkinViewer, drawAvatar } from './skin3d.js';
 import {
+  createOwnerTick,
   formatDate,
   initShell,
   qs,
   qsa,
   renderNav,
+  renderOwnerTick,
   setBusy,
   showToast,
 } from './ui.js';
@@ -44,7 +46,10 @@ function startProfile(me) {
     document.title = `${account.username} — Kosmos`;
 
     const usernameNode = qs('#profileUsername');
-    if (usernameNode) usernameNode.textContent = account.username;
+    if (usernameNode) {
+      usernameNode.textContent = account.username;
+      renderOwnerTick(usernameNode, account);
+    }
 
     const uuidNode = qs('#uuidCode');
     if (uuidNode) uuidNode.textContent = account.uuid;
@@ -57,7 +62,20 @@ function startProfile(me) {
 
     const roleNode = qs('#roleBadge');
     if (roleNode) {
-      roleNode.textContent = account.role === 'admin' ? 'Администратор' : 'Игрок';
+      roleNode.replaceChildren();
+      roleNode.classList.remove('badge-owner');
+
+      if (account.role === 'owner') {
+        roleNode.classList.add('badge-owner');
+        roleNode.title = 'Владелец Kosmos';
+        roleNode.append(createOwnerTick(), document.createTextNode('owner'));
+      } else if (account.role === 'admin') {
+        roleNode.title = 'Администратор Kosmos';
+        roleNode.append('Администратор');
+      } else {
+        roleNode.title = 'Игрок Kosmos';
+        roleNode.append('Игрок');
+      }
     }
 
     const modelLabel = qs('#skinModelLabel');

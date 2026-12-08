@@ -12,7 +12,7 @@ import {
 import { apiLocation } from './url.js';
 import { handleWebApi } from './routes/web.js';
 import { handleYggdrasil } from './routes/yggdrasil.js';
-import { cleanupExpiredSessions, cleanupGameTokens } from './store.js';
+import { cleanupExpiredSessions, cleanupGameTokens, syncOwnerRoles } from './store.js';
 import { gcTextures } from './textures.js';
 
 const PAGES = {
@@ -306,6 +306,12 @@ server.on('error', (error) => {
   console.error(error);
   process.exit(1);
 });
+
+try {
+  syncOwnerRoles();
+} catch (error) {
+  console.error('[kosmos] Не удалось обновить роли владельцев:', error);
+}
 
 server.listen(config.port, config.host, () => {
   console.log('');

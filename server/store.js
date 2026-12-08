@@ -6,7 +6,7 @@ const statements = {
   insertAccount: db.prepare(`
     INSERT INTO accounts
       (uuid, username, username_lower, email, email_lower, password_hash, role, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `),
   accountById: db.prepare('SELECT * FROM accounts WHERE id = ?'),
   accountByUsername: db.prepare('SELECT * FROM accounts WHERE username_lower = ?'),
@@ -71,9 +71,29 @@ export function compactUuid(uuid) {
   return String(uuid).toLowerCase().replace(/-/g, '');
 }
 
+export function isOwnerUsername(username) {
+  return config.ownerUsernames.includes(String(username).toLowerCase());
+}
+
+export function isOwner(account) {
+  if (!account) return false;
+  return account.role === 'owner' || isOwnerUsername(account.username);
+}
+
+// Присваивает роль owner уже существующим аккаунтам владельцев.
+export function syncOwnerRoles() {
+  const statement = db.prepare(
+    "UPDATE accounts SET role = 'owner' WHERE username_lower = ? AND role <> 'owner'",
+  );
+  for (const username of config.ownerUsernames) {
+    statement.run(username);
+  }
+}
+
 export function createAccount({ username, email, passwordHash }) {
   const now = Date.now();
   const uuid = randomUUID();
+  const role = isOwnerUsername(username) ? 'owner' : 'user';
 
   try {
     statements.insertAccount.run(
@@ -83,6 +103,7 @@ export function createAccount({ username, email, passwordHash }) {
       email,
       email.toLowerCase(),
       passwordHash,
+      role,
       now,
       now,
     );
@@ -241,11 +262,13 @@ export function hasRecentJoin(serverId, accountId, maxAgeMs = 120_000) {
 }
 
 export function publicAccount(account) {
+  const owner = isOwner(account);
   return {
     uuid: account.uuid,
     username: account.username,
     email: account.email,
-    role: account.role,
+    role: owner ? 'owner' : account.role,
+    isOwner: owner,
     skinModel: account.skin_model,
     hasSkin: Boolean(account.skin_hash),
     hasCape: Boolean(account.cape_hash),

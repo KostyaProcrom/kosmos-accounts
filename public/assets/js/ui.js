@@ -9,6 +9,33 @@ export function qsa(selector, root = document) {
   return [...root.querySelectorAll(selector)];
 }
 
+const OWNER_TICK_SVG = `
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.16"/>
+    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/>
+    <path d="m8 12.3 2.6 2.6L16.5 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+
+export function isOwnerAccount(account) {
+  return Boolean(account) && (account.role === 'owner' || account.isOwner === true);
+}
+
+export function createOwnerTick(title = 'Владелец Kosmos') {
+  const tick = document.createElement('span');
+  tick.className = 'owner-tick';
+  tick.setAttribute('role', 'img');
+  tick.setAttribute('aria-label', title);
+  tick.title = title;
+  tick.innerHTML = OWNER_TICK_SVG;
+  return tick;
+}
+
+export function renderOwnerTick(host, account, title = 'Владелец Kosmos') {
+  if (!host) return;
+  host.querySelectorAll(':scope > .owner-tick').forEach((node) => node.remove());
+  if (isOwnerAccount(account)) host.appendChild(createOwnerTick(title));
+}
+
 let toastStack = null;
 
 export function showToast(message, type = 'info') {
@@ -134,6 +161,7 @@ export function renderNav(account) {
 
   qsa('[data-nav-username]').forEach((node) => {
     node.textContent = account.username;
+    renderOwnerTick(node, account);
   });
   qsa('[data-nav-avatar]').forEach((canvas) => {
     drawAvatar(canvas, account.skinUrl, 30);

@@ -29,6 +29,14 @@ export const config = {
     .filter(Boolean),
 
   serverName: process.env.SERVER_NAME || 'Kosmos',
+
+  // Владельцы проекта получают роль owner и галочку рядом с ником.
+  // Список можно переопределить через запятую: OWNER_USERNAMES=KostyaKosmos,Friend
+  // Роль вычисляется по нику, поэтому не теряется при сбросе базы на Render.
+  ownerUsernames: String(process.env.OWNER_USERNAMES || 'KostyaKosmos')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean),
   sessionCookie: 'kosmos_session',
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
   maxUploadBytes: 1024 * 1024,

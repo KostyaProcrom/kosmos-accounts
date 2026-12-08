@@ -1421,6 +1421,45 @@ pre {
   color: #67e8f9;
 }
 
+/* Галочка владельца проекта */
+.owner-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  color: #fcd34d;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45));
+  vertical-align: middle;
+  flex: none;
+}
+
+.owner-tick svg {
+  width: 100%;
+  height: 100%;
+}
+
+.profile-identity h1 .owner-tick {
+  width: 0.82em;
+  height: 0.82em;
+  margin-left: 0.16em;
+  vertical-align: 0.02em;
+}
+
+.badge-owner {
+  border-color: rgba(251, 191, 36, 0.38);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(244, 114, 182, 0.1));
+  color: #fcd34d;
+  text-transform: lowercase;
+}
+
+.badge-owner .owner-tick {
+  width: 13px;
+  height: 13px;
+  margin-left: 0;
+}
+
 .profile-actions {
   display: flex;
   align-items: center;
