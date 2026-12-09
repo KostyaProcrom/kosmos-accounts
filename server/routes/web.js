@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { apiLocation, baseUrl, skinDomains } from '../url.js';
 import { config } from '../config.js';
+import { usingTurso } from '../db.js';
 import {
   HttpError,
   readBody,
@@ -165,6 +166,7 @@ async function publicConfig(req, res) {
     apiLocation: apiLocation(req),
     publicUrl: baseUrl(req),
     skinDomains: skinDomains(req),
+    storage: usingTurso ? 'turso' : 'file',
     stats: {
       accounts: await store.countAccounts(),
     },
