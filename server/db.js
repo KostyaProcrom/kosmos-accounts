@@ -13,7 +13,7 @@ const localFile = path.join(config.dataDir, 'kosmos.db');
 // Иначе используем локальный файл: удобно для разработки и тестов.
 export const usingTurso = Boolean(config.tursoUrl);
 
-export const db = createClient(
+const rawClient = createClient(
   usingTurso
     ? {
         url: config.tursoUrl,
@@ -21,6 +21,50 @@ export const db = createClient(
       }
     : { url: `file:${localFile}` },
 );
+
+function isConnectError(error) {
+  const codes = new Set([
+    'UND_ERR_CONNECT_TIMEOUT',
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+  ]);
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    if (codes.has(current.code)) return true;
+    current = current.cause;
+  }
+  return false;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Turso может «просыпаться» после простоя: первое подключение иногда
+// обрывается по таймауту. Такие ошибки безопасно повторить — запрос
+// ещё не был отправлен на сервер.
+async function executeWithRetry(args, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await rawClient.execute(args);
+    } catch (error) {
+      lastError = error;
+      if (!isConnectError(error) || attempt === attempts) throw error;
+      await delay(250 * attempt);
+    }
+  }
+  throw lastError;
+}
+
+export const db = {
+  execute: executeWithRetry,
+  batch: (...args) => rawClient.batch(...args),
+  close: () => rawClient.close(),
+};
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS accounts (
