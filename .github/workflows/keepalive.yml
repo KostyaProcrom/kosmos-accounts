@@ -1,0 +1,36 @@
+name: Keep Kosmos online
+
+# Render Free засыпает после ~15 минут без запросов, из-за чего Minecraft
+# не успевает скачать скин при запуске (Read timed out). Этот workflow
+# периодически пингует API, чтобы сервис оставался бодрым.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ping API
+        run: |
+          url="https://kosmos-accounts.onrender.com/api/config"
+          for i in 1 2 3; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 "$url" || echo "000")
+            echo "attempt $i -> HTTP $code"
+            if [ "$code" = "200" ]; then
+              # Держим сервис активным до следующего запуска.
+              sleep 150
+            else
+              sleep 15
+            fi
+          done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 "$url" || echo "000")
+          echo "final -> HTTP $code"
+          [ "$code" = "200" ]
