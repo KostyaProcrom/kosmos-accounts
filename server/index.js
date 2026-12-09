@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { config } from './config.js';
-import { db } from './db.js';
+import { db, initDb } from './db.js';
 import {
   applySecurityHeaders,
   HttpError,
@@ -13,7 +13,7 @@ import { apiLocation } from './url.js';
 import { handleWebApi } from './routes/web.js';
 import { handleYggdrasil } from './routes/yggdrasil.js';
 import { cleanupExpiredSessions, cleanupGameTokens, syncOwnerRoles } from './store.js';
-import { gcTextures } from './textures.js';
+import { gcTextures, getTexture, initTextures } from './textures.js';
 
 const PAGES = {
   '/': 'index.html',
@@ -132,19 +132,12 @@ async function serveTexture(req, res, pathname) {
   const match = /^\/textures\/([a-f0-9]{64})\.(png|gif)$/.exec(pathname);
   if (!match) return false;
 
-  const extension = match[2];
-  const filePath = path.join(config.dataDir, 'textures', `${match[1]}.${extension}`);
-  let stat;
-  try {
-    stat = await fs.promises.stat(filePath);
-  } catch {
-    return false;
-  }
-  if (!stat.isFile()) return false;
+  const texture = await getTexture(match[1]);
+  if (!texture) return false;
 
   res.writeHead(200, {
-    'Content-Type': extension === 'gif' ? 'image/gif' : 'image/png',
-    'Content-Length': stat.size,
+    'Content-Type': texture.ext === 'gif' ? 'image/gif' : 'image/png',
+    'Content-Length': texture.bytes.length,
     'Cache-Control': 'public, max-age=31536000, immutable',
     'Access-Control-Allow-Origin': '*',
   });
@@ -154,12 +147,7 @@ async function serveTexture(req, res, pathname) {
     return true;
   }
 
-  await new Promise((resolve, reject) => {
-    const stream = fs.createReadStream(filePath);
-    stream.on('error', reject);
-    stream.on('end', resolve);
-    stream.pipe(res);
-  });
+  res.end(texture.bytes);
   return true;
 }
 
@@ -309,26 +297,40 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-try {
-  syncOwnerRoles();
-} catch (error) {
-  console.error('[kosmos] Не удалось обновить роли владельцев:', error);
+async function start() {
+  await initDb();
+  await initTextures();
+
+  try {
+    await syncOwnerRoles();
+  } catch (error) {
+    console.error('[kosmos] Не удалось обновить роли владельцев:', error);
+  }
+
+  server.listen(config.port, config.host, () => {
+    console.log('');
+    console.log(`  KOSMOS ACCOUNTS · ${config.serverName}`);
+    console.log(`  Сайт:  http://localhost:${config.port}`);
+    console.log(`  API:   http://localhost:${config.port}/api/yggdrasil`);
+    console.log(`  Данные: ${usingTursoLabel()}`);
+    console.log('');
+  });
 }
 
-server.listen(config.port, config.host, () => {
-  console.log('');
-  console.log(`  KOSMOS ACCOUNTS · ${config.serverName}`);
-  console.log(`  Сайт:  http://localhost:${config.port}`);
-  console.log(`  API:   http://localhost:${config.port}/api/yggdrasil`);
-  console.log(`  Данные: ${config.dataDir}`);
-  console.log('');
+function usingTursoLabel() {
+  return config.tursoUrl ? 'Turso (удалённая база)' : config.dataDir;
+}
+
+start().catch((error) => {
+  console.error('[kosmos] Не удалось запустить сервер:', error);
+  process.exit(1);
 });
 
-const cleanupTimer = setInterval(() => {
+const cleanupTimer = setInterval(async () => {
   try {
-    cleanupExpiredSessions();
-    cleanupGameTokens();
-    gcTextures();
+    await cleanupExpiredSessions();
+    await cleanupGameTokens();
+    await gcTextures();
   } catch (error) {
     console.error('[kosmos] Ошибка очистки:', error);
   }

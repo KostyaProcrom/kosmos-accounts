@@ -30,6 +30,11 @@ export const config = {
 
   serverName: process.env.SERVER_NAME || 'Kosmos',
 
+  // Постоянное хранилище Turso (libSQL). Если не задано — локальный файл.
+  // TURSO_DATABASE_URL выглядит как libsql://<db>-<user>.turso.io
+  tursoUrl: String(process.env.TURSO_DATABASE_URL || '').trim(),
+  tursoAuthToken: String(process.env.TURSO_AUTH_TOKEN || '').trim(),
+
   // Владельцы проекта получают роль owner и галочку рядом с ником.
   // Список можно переопределить через запятую: OWNER_USERNAMES=KostyaKosmos,Friend
   // Роль вычисляется по нику, поэтому не теряется при сбросе базы на Render.

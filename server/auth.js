@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { db } from './db.js';
 import { config } from './config.js';
 import * as store from './store.js';
 
@@ -80,9 +79,9 @@ export function clearSessionCookie(req, res) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-export function authenticateRequest(req) {
+export async function authenticateRequest(req) {
   const token = getSessionToken(req);
-  return store.getSession(token);
+  return await store.getSession(token);
 }
 
 export function isSecureRequest(req) {

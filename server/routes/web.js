@@ -54,14 +54,14 @@ function adminAccountPayload(account, req) {
   };
 }
 
-function requireSession(req) {
-  const session = auth.authenticateRequest(req);
+async function requireSession(req) {
+  const session = await auth.authenticateRequest(req);
   if (!session) throw new HttpError(401, 'Требуется вход в аккаунт');
   return session;
 }
 
-function requirePermission(req, permission) {
-  const session = requireSession(req);
+async function requirePermission(req, permission) {
+  const session = await requireSession(req);
   const role = store.resolveRole(session.account);
   if (!hasPermission(role, permission)) {
     throw new HttpError(403, 'Недостаточно прав');
@@ -93,17 +93,17 @@ async function register(req, res) {
     throw new HttpError(429, 'Слишком много попыток регистрации. Попробуйте позже');
   }
 
-  if (store.findAccountByUsername(username)) {
+  if (await store.findAccountByUsername(username)) {
     throw new HttpError(409, 'Этот никнейм уже занят');
   }
-  if (store.findAccountByEmail(email)) {
+  if (await store.findAccountByEmail(email)) {
     throw new HttpError(409, 'Аккаунт с такой почтой уже существует');
   }
 
   const passwordHash = await hashPassword(password);
-  const account = store.createAccount({ username, email, passwordHash });
+  const account = await store.createAccount({ username, email, passwordHash });
 
-  const session = store.createSession(account.id);
+  const session = await store.createSession(account.id);
   auth.setSessionCookie(req, res, session.token, session.expiresAt);
 
   sendJson(res, 201, { account: accountPayload(account, req) });
@@ -121,7 +121,7 @@ async function login(req, res) {
     throw new HttpError(429, 'Слишком много попыток входа. Попробуйте через 10 минут');
   }
 
-  const account = store.findAccountByLogin(loginName);
+  const account = await store.findAccountByLogin(loginName);
   const valid = account
     ? await verifyPassword(password, account.password_hash)
     : (await verifyPassword(password, await dummyHashPromise), false);
@@ -130,8 +130,8 @@ async function login(req, res) {
     throw new HttpError(401, 'Неверный никнейм или пароль');
   }
 
-  store.touchLogin(account.id);
-  const session = store.createSession(account.id);
+  await store.touchLogin(account.id);
+  const session = await store.createSession(account.id);
   auth.setSessionCookie(req, res, session.token, session.expiresAt);
 
   sendJson(res, 200, { account: accountPayload(account, req) });
@@ -140,14 +140,14 @@ async function login(req, res) {
 async function logout(req, res) {
   const token = auth.getSessionToken(req);
   if (token) {
-    store.deleteSession(auth.hashToken(token));
+    await store.deleteSession(auth.hashToken(token));
   }
   auth.clearSessionCookie(req, res);
   sendJson(res, 200, { ok: true });
 }
 
-function me(req, res) {
-  const session = auth.authenticateRequest(req);
+async function me(req, res) {
+  const session = await auth.authenticateRequest(req);
   sendJson(res, 200, {
     account: session ? accountPayload(session.account, req) : null,
     server: {
@@ -159,20 +159,20 @@ function me(req, res) {
   });
 }
 
-function publicConfig(req, res) {
+async function publicConfig(req, res) {
   sendJson(res, 200, {
     serverName: config.serverName,
     apiLocation: apiLocation(req),
     publicUrl: baseUrl(req),
     skinDomains: skinDomains(req),
     stats: {
-      accounts: store.countAccounts(),
+      accounts: await store.countAccounts(),
     },
   });
 }
 
 async function uploadSkin(req, res, url) {
-  const { account } = requireSession(req);
+  const { account } = await requireSession(req);
   const model = url.searchParams.get('model') === 'slim' ? 'slim' : 'classic';
 
   const contentType = String(req.headers['content-type'] || '')
@@ -186,24 +186,24 @@ async function uploadSkin(req, res, url) {
   const buffer = await readBody(req, config.maxUploadBytes);
   validatePng(buffer, 'skin');
 
-  const hash = saveTexture(buffer);
-  store.setSkin(account.id, hash, model);
-  gcTextures();
+  const hash = await saveTexture(buffer, 'png');
+  await store.setSkin(account.id, hash, model, 'png');
+  await gcTextures();
 
-  const updated = store.findAccountById(account.id);
+  const updated = await store.findAccountById(account.id);
   sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
 }
 
-function deleteSkin(req, res) {
-  const { account } = requireSession(req);
-  store.clearSkin(account.id);
-  gcTextures();
-  const updated = store.findAccountById(account.id);
+async function deleteSkin(req, res) {
+  const { account } = await requireSession(req);
+  await store.clearSkin(account.id);
+  await gcTextures();
+  const updated = await store.findAccountById(account.id);
   sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
 }
 
 async function updateSkinModel(req, res) {
-  const { account } = requireSession(req);
+  const { account } = await requireSession(req);
   const body = await readJson(req, 4 * 1024);
   const model = body.model;
 
@@ -211,13 +211,13 @@ async function updateSkinModel(req, res) {
     throw new HttpError(400, 'Модель скина должна быть classic или slim');
   }
 
-  store.setSkinModel(account.id, model);
-  const updated = store.findAccountById(account.id);
+  await store.setSkinModel(account.id, model);
+  const updated = await store.findAccountById(account.id);
   sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
 }
 
 async function uploadCape(req, res) {
-  const { account } = requireSession(req);
+  const { account } = await requireSession(req);
 
   const contentType = String(req.headers['content-type'] || '')
     .split(';')[0]
@@ -238,24 +238,24 @@ async function uploadCape(req, res) {
     throw new HttpError(400, 'Плащ должен быть PNG или GIF-изображением');
   }
 
-  const hash = saveTexture(buffer, format);
-  store.setCape(account.id, hash);
-  gcTextures();
+  const hash = await saveTexture(buffer, format);
+  await store.setCape(account.id, hash, format);
+  await gcTextures();
 
-  const updated = store.findAccountById(account.id);
+  const updated = await store.findAccountById(account.id);
   sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
 }
 
-function deleteCape(req, res) {
-  const { account } = requireSession(req);
-  store.clearCape(account.id);
-  gcTextures();
-  const updated = store.findAccountById(account.id);
+async function deleteCape(req, res) {
+  const { account } = await requireSession(req);
+  await store.clearCape(account.id);
+  await gcTextures();
+  const updated = await store.findAccountById(account.id);
   sendJson(res, 200, { ok: true, account: accountPayload(updated, req) });
 }
 
 async function changePassword(req, res) {
-  const { account, sessionHash } = requireSession(req);
+  const { account, sessionHash } = await requireSession(req);
   const body = await readJson(req, 8 * 1024);
   const currentPassword = String(body.currentPassword ?? '');
   const newPassword = validatePassword(body.newPassword);
@@ -266,14 +266,14 @@ async function changePassword(req, res) {
   }
 
   const passwordHash = await hashPassword(newPassword);
-  store.updatePassword(account.id, passwordHash);
-  store.deleteOtherSessions(account.id, sessionHash);
+  await store.updatePassword(account.id, passwordHash);
+  await store.deleteOtherSessions(account.id, sessionHash);
 
   sendJson(res, 200, { ok: true });
 }
 
 async function removeAccount(req, res) {
-  const { account } = requireSession(req);
+  const { account } = await requireSession(req);
   const body = await readJson(req, 8 * 1024);
   const password = String(body.password ?? '');
 
@@ -282,15 +282,17 @@ async function removeAccount(req, res) {
     throw new HttpError(403, 'Пароль указан неверно');
   }
 
-  store.deleteAccount(account.id);
-  gcTextures();
+  await store.deleteAccount(account.id);
+  await gcTextures();
   auth.clearSessionCookie(req, res);
   sendJson(res, 200, { ok: true });
 }
 
-function adminOverview(req, res) {
-  requirePermission(req, 'admin.access');
-  const accounts = store.listAccounts().map((account) => adminAccountPayload(account, req));
+async function adminOverview(req, res) {
+  await requirePermission(req, 'admin.access');
+  const accounts = (await store.listAccounts()).map((account) =>
+    adminAccountPayload(account, req),
+  );
 
   sendJson(res, 200, {
     accounts,
@@ -306,7 +308,7 @@ function adminOverview(req, res) {
 }
 
 async function adminSetRole(req, res) {
-  const { account: actor } = requirePermission(req, 'accounts.role');
+  const { account: actor } = await requirePermission(req, 'accounts.role');
   const body = await readJson(req, 8 * 1024);
   const uuid = String(body.uuid ?? '').trim();
   const role = String(body.role ?? '');
@@ -315,7 +317,7 @@ async function adminSetRole(req, res) {
     throw new HttpError(400, 'Неизвестная роль');
   }
 
-  const target = store.findAccountByUuid(uuid);
+  const target = await store.findAccountByUuid(uuid);
   if (!target) throw new HttpError(404, 'Аккаунт не найден');
 
   const allowed = canChangeRole({
@@ -329,15 +331,15 @@ async function adminSetRole(req, res) {
     throw new HttpError(403, 'Недостаточно прав для смены этой роли');
   }
 
-  store.setRole(target.id, role);
-  const updated = store.findAccountById(target.id);
+  await store.setRole(target.id, role);
+  const updated = await store.findAccountById(target.id);
   sendJson(res, 200, { ok: true, account: adminAccountPayload(updated, req) });
 }
 
-function adminDeleteAccount(req, res, url) {
-  const { account: actor } = requirePermission(req, 'accounts.delete');
+async function adminDeleteAccount(req, res, url) {
+  const { account: actor } = await requirePermission(req, 'accounts.delete');
   const uuid = url.pathname.split('/').pop();
-  const target = store.findAccountByUuid(uuid);
+  const target = await store.findAccountByUuid(uuid);
   if (!target) throw new HttpError(404, 'Аккаунт не найден');
 
   const allowed = canDeleteAccount({
@@ -350,8 +352,8 @@ function adminDeleteAccount(req, res, url) {
     throw new HttpError(403, 'Недостаточно прав для удаления этого аккаунта');
   }
 
-  store.deleteAccount(target.id);
-  gcTextures();
+  await store.deleteAccount(target.id);
+  await gcTextures();
   sendJson(res, 200, { ok: true });
 }
 

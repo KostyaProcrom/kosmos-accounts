@@ -73,7 +73,7 @@ async function authenticate(req, res) {
     throw yggError(400, 'IllegalArgumentException', 'Invalid clientToken');
   }
 
-  const account = store.findAccountByLogin(username);
+  const account = await store.findAccountByLogin(username);
   const valid = account
     ? await verifyPassword(password, account.password_hash)
     : false;
@@ -86,8 +86,8 @@ async function authenticate(req, res) {
     );
   }
 
-  store.touchLogin(account.id);
-  const accessToken = store.issueGameToken(account.id, clientToken);
+  await store.touchLogin(account.id);
+  const accessToken = await store.issueGameToken(account.id, clientToken);
   const profile = profileOf(account);
 
   const response = {
@@ -110,7 +110,7 @@ async function authenticate(req, res) {
 
 async function refresh(req, res) {
   const body = await readYggJson(req);
-  const token = store.findGameToken(body.accessToken);
+  const token = await store.findGameToken(body.accessToken);
   if (!token) {
     throw yggError(403, 'ForbiddenOperationException', 'Invalid token.');
   }
@@ -119,7 +119,7 @@ async function refresh(req, res) {
     throw yggError(403, 'ForbiddenOperationException', 'Invalid client token.');
   }
 
-  const account = store.findAccountById(token.account_id);
+  const account = await store.findAccountById(token.account_id);
   if (!account) {
     throw yggError(403, 'ForbiddenOperationException', 'Invalid token.');
   }
@@ -146,7 +146,7 @@ async function refresh(req, res) {
 
 async function validate(req, res) {
   const body = await readYggJson(req);
-  const token = store.findGameToken(body.accessToken);
+  const token = await store.findGameToken(body.accessToken);
   if (!token) {
     throw yggError(403, 'ForbiddenOperationException', 'Invalid token.');
   }
@@ -160,7 +160,7 @@ async function validate(req, res) {
 async function invalidate(req, res) {
   const body = await readYggJson(req);
   if (body.accessToken) {
-    store.revokeGameToken(String(body.accessToken));
+    await store.revokeGameToken(String(body.accessToken));
   }
   res.writeHead(204, { 'Cache-Control': 'no-store' });
   res.end();
@@ -170,7 +170,7 @@ async function signout(req, res) {
   const body = await readYggJson(req);
   const username = String(body.username ?? '').trim();
   const password = String(body.password ?? '');
-  const account = store.findAccountByLogin(username);
+  const account = await store.findAccountByLogin(username);
 
   const valid = account
     ? await verifyPassword(password, account.password_hash)
@@ -183,18 +183,18 @@ async function signout(req, res) {
     );
   }
 
-  store.revokeAccountGameTokens(account.id);
+  await store.revokeAccountGameTokens(account.id);
   res.writeHead(204, { 'Cache-Control': 'no-store' });
   res.end();
 }
 
-function profile(req, res, uuidParam, url) {
+async function profile(req, res, uuidParam, url) {
   const compact = String(uuidParam).replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(compact)) {
     throw yggError(400, 'IllegalArgumentException', 'Invalid uuid');
   }
 
-  const account = store.findAccountByUuid(compact);
+  const account = await store.findAccountByUuid(compact);
   if (!account) {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
@@ -211,12 +211,12 @@ function profile(req, res, uuidParam, url) {
 
 async function join(req, res) {
   const body = await readYggJson(req);
-  const token = store.findGameToken(body.accessToken);
+  const token = await store.findGameToken(body.accessToken);
   if (!token) {
     throw yggError(403, 'ForbiddenOperationException', 'Invalid token.');
   }
 
-  const account = store.findAccountById(token.account_id);
+  const account = await store.findAccountById(token.account_id);
   const profileId = String(body.selectedProfile || '')
     .replace(/-/g, '')
     .toLowerCase();
@@ -229,12 +229,12 @@ async function join(req, res) {
     throw yggError(400, 'IllegalArgumentException', 'serverId is required');
   }
 
-  store.recordServerJoin(serverId, account.id);
+  await store.recordServerJoin(serverId, account.id);
   res.writeHead(204, { 'Cache-Control': 'no-store' });
   res.end();
 }
 
-function hasJoined(req, res, url) {
+async function hasJoined(req, res, url) {
   const username = url.searchParams.get('username');
   const serverId = url.searchParams.get('serverId');
 
@@ -242,8 +242,8 @@ function hasJoined(req, res, url) {
     throw yggError(400, 'IllegalArgumentException', 'username and serverId are required');
   }
 
-  const account = store.findAccountByUsername(username);
-  if (!account || !store.hasRecentJoin(serverId, account.id)) {
+  const account = await store.findAccountByUsername(username);
+  if (!account || !(await store.hasRecentJoin(serverId, account.id))) {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
     return;
@@ -252,8 +252,8 @@ function hasJoined(req, res, url) {
   sendJson(res, 200, profileResponse(account, req), { 'Cache-Control': 'no-store' });
 }
 
-function profilesByName(req, res, name) {
-  const account = store.findAccountByUsername(decodeURIComponent(name));
+async function profilesByName(req, res, name) {
+  const account = await store.findAccountByUsername(decodeURIComponent(name));
   sendJson(res, 200, account ? [profileOf(account)] : [], {
     'Cache-Control': 'no-store',
   });
@@ -302,11 +302,11 @@ export async function handleYggdrasil(req, res, url, prefix = '') {
     if (!match) continue;
 
     if (handler === profile) {
-      profile(req, res, match[1], url);
+      await profile(req, res, match[1], url);
     } else if (handler === hasJoined) {
-      hasJoined(req, res, url);
+      await hasJoined(req, res, url);
     } else if (handler === profilesByName) {
-      profilesByName(req, res, match[1]);
+      await profilesByName(req, res, match[1]);
     } else {
       await handler(req, res);
     }

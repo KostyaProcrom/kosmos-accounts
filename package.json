@@ -12,5 +12,8 @@
     "dev": "node --watch server/index.js",
     "smoke": "node scripts/smoke.mjs",
     "assets": "node scripts/generate-assets.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
   }
 }

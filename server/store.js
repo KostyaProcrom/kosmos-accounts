@@ -3,68 +3,19 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { normalizeRole, permissionsFor } from './roles.js';
 
-const statements = {
-  insertAccount: db.prepare(`
-    INSERT INTO accounts
-      (uuid, username, username_lower, email, email_lower, password_hash, role, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `),
-  accountById: db.prepare('SELECT * FROM accounts WHERE id = ?'),
-  accountByUsername: db.prepare('SELECT * FROM accounts WHERE username_lower = ?'),
-  accountByEmail: db.prepare('SELECT * FROM accounts WHERE email_lower = ?'),
-  accountByLogin: db.prepare(
-    'SELECT * FROM accounts WHERE username_lower = ? OR email_lower = ? LIMIT 1',
-  ),
-  accountByUuid: db.prepare(
-    "SELECT * FROM accounts WHERE replace(lower(uuid), '-', '') = ?",
-  ),
-  updateLogin: db.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?'),
-  updatePassword: db.prepare(
-    'UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?',
-  ),
-  updateSkin: db.prepare(
-    'UPDATE accounts SET skin_hash = ?, skin_model = ?, updated_at = ? WHERE id = ?',
-  ),
-  updateCape: db.prepare('UPDATE accounts SET cape_hash = ?, updated_at = ? WHERE id = ?'),
-  updateSkinModel: db.prepare('UPDATE accounts SET skin_model = ?, updated_at = ? WHERE id = ?'),
-  updateRole: db.prepare('UPDATE accounts SET role = ?, updated_at = ? WHERE id = ?'),
-  deleteAccount: db.prepare('DELETE FROM accounts WHERE id = ?'),
-  countAccounts: db.prepare('SELECT COUNT(*) AS count FROM accounts'),
-  listAccounts: db.prepare('SELECT * FROM accounts ORDER BY created_at DESC, id DESC'),
+async function all(sql, args = []) {
+  const result = await db.execute({ sql, args });
+  return result.rows;
+}
 
-  insertSession: db.prepare(
-    'INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
-  ),
-  sessionByHash: db.prepare(`
-    SELECT s.token_hash AS session_hash, s.expires_at AS session_expires, a.*
-    FROM sessions s
-    JOIN accounts a ON a.id = s.account_id
-    WHERE s.token_hash = ?
-  `),
-  deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
-  deleteOtherSessions: db.prepare(
-    'DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?',
-  ),
-  deleteExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
+async function get(sql, args = []) {
+  const rows = await all(sql, args);
+  return rows[0] || null;
+}
 
-  insertGameToken: db.prepare(
-    'INSERT INTO game_tokens (access_token, client_token, account_id, created_at) VALUES (?, ?, ?, ?)',
-  ),
-  gameToken: db.prepare('SELECT * FROM game_tokens WHERE access_token = ?'),
-  deleteGameToken: db.prepare('DELETE FROM game_tokens WHERE access_token = ?'),
-  deleteAccountGameTokens: db.prepare('DELETE FROM game_tokens WHERE account_id = ?'),
-  deleteOldGameTokens: db.prepare('DELETE FROM game_tokens WHERE created_at < ?'),
-
-  upsertJoin: db.prepare(`
-    INSERT INTO server_joins (server_id, account_id, created_at)
-    VALUES (?, ?, ?)
-    ON CONFLICT(server_id, account_id) DO UPDATE SET created_at = excluded.created_at
-  `),
-  findJoin: db.prepare(
-    'SELECT created_at FROM server_joins WHERE server_id = ? AND account_id = ?',
-  ),
-  deleteOldJoins: db.prepare('DELETE FROM server_joins WHERE created_at < ?'),
-};
+async function run(sql, args = []) {
+  return db.execute({ sql, args });
+}
 
 export function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -88,40 +39,57 @@ export function isOwner(account) {
   return resolveRole(account) === 'owner';
 }
 
-export function setRole(accountId, role) {
-  statements.updateRole.run(normalizeRole(role), Date.now(), accountId);
+export async function setRole(accountId, role) {
+  await run('UPDATE accounts SET role = ?, updated_at = ? WHERE id = ?', [
+    normalizeRole(role),
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function listAccounts() {
-  return statements.listAccounts.all();
+export async function listAccounts() {
+  return all('SELECT * FROM accounts ORDER BY created_at DESC, id DESC');
 }
 
 // Присваивает роль owner уже существующим аккаунтам владельцев.
-export function syncOwnerRoles() {
-  const statement = db.prepare(
-    "UPDATE accounts SET role = 'owner' WHERE username_lower = ? AND role <> 'owner'",
-  );
+export async function syncOwnerRoles() {
   for (const username of config.ownerUsernames) {
-    statement.run(username);
+    await run(
+      "UPDATE accounts SET role = 'owner' WHERE username_lower = ? AND role <> 'owner'",
+      [username],
+    );
   }
 }
 
-export function createAccount({ username, email, passwordHash }) {
+export class DuplicateFieldError extends Error {
+  constructor(field, message) {
+    super(message);
+    this.name = 'DuplicateFieldError';
+    this.field = field;
+  }
+}
+
+export async function createAccount({ username, email, passwordHash }) {
   const now = Date.now();
   const uuid = randomUUID();
   const role = isOwnerUsername(username) ? 'owner' : 'user';
 
   try {
-    statements.insertAccount.run(
-      uuid,
-      username,
-      username.toLowerCase(),
-      email,
-      email.toLowerCase(),
-      passwordHash,
-      role,
-      now,
-      now,
+    await run(
+      `INSERT INTO accounts
+        (uuid, username, username_lower, email, email_lower, password_hash, role, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        uuid,
+        username,
+        username.toLowerCase(),
+        email,
+        email.toLowerCase(),
+        passwordHash,
+        role,
+        now,
+        now,
+      ],
     );
   } catch (error) {
     if (String(error.message).includes('username_lower')) {
@@ -133,146 +101,200 @@ export function createAccount({ username, email, passwordHash }) {
     throw error;
   }
 
-  return statements.accountByUuid.get(compactUuid(uuid));
+  return await findAccountByUuid(uuid);
 }
 
-export class DuplicateFieldError extends Error {
-  constructor(field, message) {
-    super(message);
-    this.name = 'DuplicateFieldError';
-    this.field = field;
-  }
+export async function findAccountById(id) {
+  return get('SELECT * FROM accounts WHERE id = ?', [id]);
 }
 
-export function findAccountById(id) {
-  return statements.accountById.get(id) || null;
+export async function findAccountByUsername(username) {
+  return get('SELECT * FROM accounts WHERE username_lower = ?', [
+    String(username).toLowerCase(),
+  ]);
 }
 
-export function findAccountByUsername(username) {
-  return statements.accountByUsername.get(String(username).toLowerCase()) || null;
+export async function findAccountByEmail(email) {
+  return get('SELECT * FROM accounts WHERE email_lower = ?', [
+    String(email).toLowerCase(),
+  ]);
 }
 
-export function findAccountByEmail(email) {
-  return statements.accountByEmail.get(String(email).toLowerCase()) || null;
-}
-
-export function findAccountByLogin(login) {
+export async function findAccountByLogin(login) {
   const value = String(login).toLowerCase();
-  return statements.accountByLogin.get(value, value) || null;
+  return get(
+    'SELECT * FROM accounts WHERE username_lower = ? OR email_lower = ? LIMIT 1',
+    [value, value],
+  );
 }
 
-export function findAccountByUuid(uuid) {
-  return statements.accountByUuid.get(compactUuid(uuid)) || null;
+export async function findAccountByUuid(uuid) {
+  return get("SELECT * FROM accounts WHERE replace(lower(uuid), '-', '') = ?", [
+    compactUuid(uuid),
+  ]);
 }
 
-export function countAccounts() {
-  return Number(statements.countAccounts.get().count);
+export async function countAccounts() {
+  const row = await get('SELECT COUNT(*) AS count FROM accounts');
+  return Number(row?.count ?? 0);
 }
 
-export function touchLogin(accountId) {
-  statements.updateLogin.run(Date.now(), accountId);
+export async function touchLogin(accountId) {
+  await run('UPDATE accounts SET last_login_at = ? WHERE id = ?', [
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function updatePassword(accountId, passwordHash) {
-  statements.updatePassword.run(passwordHash, Date.now(), accountId);
+export async function updatePassword(accountId, passwordHash) {
+  await run('UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?', [
+    passwordHash,
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function setSkin(accountId, hash, model) {
-  statements.updateSkin.run(hash, model, Date.now(), accountId);
+export async function setSkin(accountId, hash, model, extension = 'png') {
+  const ext = extension === 'gif' ? 'gif' : 'png';
+  await run(
+    'UPDATE accounts SET skin_hash = ?, skin_model = ?, skin_ext = ?, updated_at = ? WHERE id = ?',
+    [hash, model, ext, Date.now(), accountId],
+  );
 }
 
-export function clearSkin(accountId) {
-  statements.updateSkin.run(null, 'classic', Date.now(), accountId);
+export async function clearSkin(accountId) {
+  await run(
+    "UPDATE accounts SET skin_hash = NULL, skin_model = 'classic', skin_ext = 'png', updated_at = ? WHERE id = ?",
+    [Date.now(), accountId],
+  );
 }
 
-export function setCape(accountId, hash) {
-  statements.updateCape.run(hash, Date.now(), accountId);
+export async function setCape(accountId, hash, extension = 'png') {
+  const ext = extension === 'gif' ? 'gif' : 'png';
+  await run('UPDATE accounts SET cape_hash = ?, cape_ext = ?, updated_at = ? WHERE id = ?', [
+    hash,
+    ext,
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function clearCape(accountId) {
-  statements.updateCape.run(null, Date.now(), accountId);
+export async function clearCape(accountId) {
+  await run('UPDATE accounts SET cape_hash = NULL, cape_ext = NULL, updated_at = ? WHERE id = ?', [
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function setSkinModel(accountId, model) {
-  statements.updateSkinModel.run(model, Date.now(), accountId);
+export async function setSkinModel(accountId, model) {
+  await run('UPDATE accounts SET skin_model = ?, updated_at = ? WHERE id = ?', [
+    model,
+    Date.now(),
+    accountId,
+  ]);
 }
 
-export function deleteAccount(accountId) {
-  statements.deleteAccount.run(accountId);
+export async function deleteAccount(accountId) {
+  await run('DELETE FROM accounts WHERE id = ?', [accountId]);
 }
 
 // --- Web-сессии ---
 
-export function createSession(accountId) {
+export async function createSession(accountId) {
   const token = randomBytes(32).toString('base64url');
   const tokenHash = sha256(token);
   const now = Date.now();
   const expiresAt = now + config.sessionTtlMs;
-  statements.insertSession.run(tokenHash, accountId, now, expiresAt);
+  await run(
+    'INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    [tokenHash, accountId, now, expiresAt],
+  );
   return { token, tokenHash, expiresAt };
 }
 
-export function getSession(token) {
+export async function getSession(token) {
   if (!token || typeof token !== 'string') return null;
   const tokenHash = sha256(token);
-  const row = statements.sessionByHash.get(tokenHash);
+  const row = await get(
+    `SELECT s.token_hash AS session_hash, s.expires_at AS session_expires, a.*
+     FROM sessions s
+     JOIN accounts a ON a.id = s.account_id
+     WHERE s.token_hash = ?`,
+    [tokenHash],
+  );
   if (!row) return null;
 
   if (Number(row.session_expires) < Date.now()) {
-    statements.deleteSession.run(tokenHash);
+    await run('DELETE FROM sessions WHERE token_hash = ?', [tokenHash]);
     return null;
   }
 
   return { sessionHash: tokenHash, account: row };
 }
 
-export function deleteSession(tokenHash) {
-  statements.deleteSession.run(tokenHash);
+export async function deleteSession(tokenHash) {
+  await run('DELETE FROM sessions WHERE token_hash = ?', [tokenHash]);
 }
 
-export function deleteOtherSessions(accountId, keepTokenHash) {
-  statements.deleteOtherSessions.run(accountId, keepTokenHash);
+export async function deleteOtherSessions(accountId, keepTokenHash) {
+  await run('DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?', [
+    accountId,
+    keepTokenHash,
+  ]);
 }
 
-export function cleanupExpiredSessions() {
-  statements.deleteExpiredSessions.run(Date.now());
+export async function cleanupExpiredSessions() {
+  await run('DELETE FROM sessions WHERE expires_at < ?', [Date.now()]);
 }
 
 // --- Токены игры (Yggdrasil) ---
 
-export function issueGameToken(accountId, clientToken) {
+export async function issueGameToken(accountId, clientToken) {
   const accessToken = randomBytes(16).toString('hex');
-  statements.insertGameToken.run(accessToken, clientToken, accountId, Date.now());
+  await run(
+    'INSERT INTO game_tokens (access_token, client_token, account_id, created_at) VALUES (?, ?, ?, ?)',
+    [accessToken, clientToken, accountId, Date.now()],
+  );
   return accessToken;
 }
 
-export function findGameToken(accessToken) {
+export async function findGameToken(accessToken) {
   if (!accessToken || typeof accessToken !== 'string') return null;
-  return statements.gameToken.get(accessToken) || null;
+  return get('SELECT * FROM game_tokens WHERE access_token = ?', [accessToken]);
 }
 
-export function revokeGameToken(accessToken) {
-  statements.deleteGameToken.run(accessToken);
+export async function revokeGameToken(accessToken) {
+  await run('DELETE FROM game_tokens WHERE access_token = ?', [accessToken]);
 }
 
-export function revokeAccountGameTokens(accountId) {
-  statements.deleteAccountGameTokens.run(accountId);
+export async function revokeAccountGameTokens(accountId) {
+  await run('DELETE FROM game_tokens WHERE account_id = ?', [accountId]);
 }
 
-export function cleanupGameTokens() {
+export async function cleanupGameTokens() {
   const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  statements.deleteOldGameTokens.run(weekAgo);
-  statements.deleteOldJoins.run(Date.now() - 5 * 60 * 1000);
+  await run('DELETE FROM game_tokens WHERE created_at < ?', [weekAgo]);
+  await run('DELETE FROM server_joins WHERE created_at < ?', [
+    Date.now() - 5 * 60 * 1000,
+  ]);
 }
 
 // --- Присоединение к серверу ---
 
-export function recordServerJoin(serverId, accountId) {
-  statements.upsertJoin.run(serverId, accountId, Date.now());
+export async function recordServerJoin(serverId, accountId) {
+  await run(
+    `INSERT INTO server_joins (server_id, account_id, created_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(server_id, account_id) DO UPDATE SET created_at = excluded.created_at`,
+    [serverId, accountId, Date.now()],
+  );
 }
 
-export function hasRecentJoin(serverId, accountId, maxAgeMs = 120_000) {
-  const row = statements.findJoin.get(serverId, accountId);
+export async function hasRecentJoin(serverId, accountId, maxAgeMs = 120_000) {
+  const row = await get(
+    'SELECT created_at FROM server_joins WHERE server_id = ? AND account_id = ?',
+    [serverId, accountId],
+  );
   if (!row) return false;
   return Date.now() - Number(row.created_at) <= maxAgeMs;
 }

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { db, keysDir, texturesDir } from './db.js';
+import { db, getSetting, keysDir, setSetting } from './db.js';
 import { HttpError } from './http.js';
 import { baseUrl, skinDomains } from './url.js';
 
@@ -11,27 +11,53 @@ const GIF_SIGNATURES = ['GIF87a', 'GIF89a'];
 const PRIVATE_KEY_PATH = path.join(keysDir, 'textures-private.pem');
 const PUBLIC_KEY_PATH = path.join(keysDir, 'textures-public.pem');
 
-function loadOrCreateKeys() {
-  if (!fs.existsSync(PRIVATE_KEY_PATH) || !fs.existsSync(PUBLIC_KEY_PATH)) {
-    const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+const PRIVATE_KEY_SETTING = 'textures_private_key';
+const PUBLIC_KEY_SETTING = 'textures_public_key';
+
+let keys = null;
+
+function ensureKeys() {
+  if (!keys) {
+    throw new Error('Текстуры не инициализированы: вызовите initTextures()');
+  }
+  return keys;
+}
+
+// Ключи подписи живут в базе, а не на диске: на Render Free файловая
+// система временная, и после перезапуска подпись перестала бы совпадать
+// с опубликованным публичным ключом.
+export async function initTextures() {
+  const privatePem = await getSetting(PRIVATE_KEY_SETTING);
+  const publicPem = await getSetting(PUBLIC_KEY_SETTING);
+
+  if (privatePem && publicPem) {
+    keys = { privateKey: privatePem, publicKey: publicPem };
+    return;
+  }
+
+  let pair;
+  if (fs.existsSync(PRIVATE_KEY_PATH) && fs.existsSync(PUBLIC_KEY_PATH)) {
+    // Переносим ключи, созданные старой версией на локальном диске.
+    pair = {
+      privateKey: fs.readFileSync(PRIVATE_KEY_PATH, 'utf8'),
+      publicKey: fs.readFileSync(PUBLIC_KEY_PATH, 'utf8'),
+    };
+  } else {
+    const generated = crypto.generateKeyPairSync('rsa', {
       modulusLength: 2048,
       publicKeyEncoding: { type: 'spki', format: 'pem' },
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
     });
-    fs.writeFileSync(PRIVATE_KEY_PATH, privateKey, { mode: 0o600 });
-    fs.writeFileSync(PUBLIC_KEY_PATH, publicKey);
+    pair = { privateKey: generated.privateKey, publicKey: generated.publicKey };
   }
 
-  return {
-    privateKey: fs.readFileSync(PRIVATE_KEY_PATH, 'utf8'),
-    publicKey: fs.readFileSync(PUBLIC_KEY_PATH, 'utf8'),
-  };
+  await setSetting(PRIVATE_KEY_SETTING, pair.privateKey);
+  await setSetting(PUBLIC_KEY_SETTING, pair.publicKey);
+  keys = pair;
 }
 
-const keys = loadOrCreateKeys();
-
 export function publicKeyPem() {
-  return keys.publicKey;
+  return ensureKeys().publicKey;
 }
 
 const CAPE_MIN_WIDTH = 64;
@@ -116,34 +142,56 @@ export function validatePng(buffer, kind) {
   return { width, height };
 }
 
-export function saveTexture(buffer, extension = 'png') {
+function normalizeExtension(extension) {
+  return extension === 'gif' ? 'gif' : 'png';
+}
+
+export async function saveTexture(buffer, extension = 'png') {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
-  const ext = extension === 'gif' ? 'gif' : 'png';
-  const filePath = path.join(texturesDir, `${hash}.${ext}`);
-  if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, buffer);
-  }
+  const ext = normalizeExtension(extension);
+  await db.execute({
+    sql: `INSERT INTO textures (hash, ext, bytes, created_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(hash) DO UPDATE SET ext = excluded.ext, bytes = excluded.bytes`,
+    args: [hash, ext, buffer, Date.now()],
+  });
   return hash;
 }
 
-// Формат определяется по сохранённому файлу: PNG — по умолчанию,
-// GIF — если для этого хэша лежит .gif.
-export function textureExtension(hash) {
-  if (!hash) return 'png';
-  return fs.existsSync(path.join(texturesDir, `${hash}.gif`)) ? 'gif' : 'png';
+function toBuffer(value) {
+  if (Buffer.isBuffer(value)) return value;
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  if (value instanceof ArrayBuffer) return Buffer.from(new Uint8Array(value));
+  if (Array.isArray(value)) return Buffer.from(value);
+  if (value == null) return Buffer.alloc(0);
+  return Buffer.from(String(value), 'binary');
 }
 
-export function textureUrl(req, hash, extension) {
-  const ext = extension || textureExtension(hash);
-  return `${baseUrl(req)}/textures/${hash}.${ext}`;
+export async function getTexture(hash) {
+  if (!hash || !/^[a-f0-9]{64}$/.test(hash)) return null;
+  const result = await db.execute({
+    sql: 'SELECT ext, bytes FROM textures WHERE hash = ?',
+    args: [hash],
+  });
+  const row = result.rows[0];
+  if (!row) return null;
+  return { ext: row.ext === 'gif' ? 'gif' : 'png', bytes: toBuffer(row.bytes) };
+}
+
+export function textureUrl(req, hash, extension = 'png') {
+  return `${baseUrl(req)}/textures/${hash}.${normalizeExtension(extension)}`;
 }
 
 export function skinUrl(req, account) {
-  return account.skin_hash ? textureUrl(req, account.skin_hash, 'png') : null;
+  return account.skin_hash
+    ? textureUrl(req, account.skin_hash, account.skin_ext || 'png')
+    : null;
 }
 
 export function capeUrl(req, account) {
-  return account.cape_hash ? textureUrl(req, account.cape_hash) : null;
+  return account.cape_hash
+    ? textureUrl(req, account.cape_hash, account.cape_ext || 'png')
+    : null;
 }
 
 export function createTexturesProperty(account, req) {
@@ -151,14 +199,14 @@ export function createTexturesProperty(account, req) {
 
   if (account.skin_hash) {
     textures.SKIN = {
-      url: textureUrl(req, account.skin_hash),
+      url: textureUrl(req, account.skin_hash, account.skin_ext || 'png'),
       metadata: { model: account.skin_model === 'slim' ? 'slim' : 'classic' },
     };
   }
 
   if (account.cape_hash) {
     textures.CAPE = {
-      url: textureUrl(req, account.cape_hash),
+      url: textureUrl(req, account.cape_hash, account.cape_ext || 'png'),
     };
   }
 
@@ -171,34 +219,24 @@ export function createTexturesProperty(account, req) {
 
   const value = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
   const signature = crypto
-    .sign('sha1', Buffer.from(value, 'utf8'), keys.privateKey)
+    .sign('sha1', Buffer.from(value, 'utf8'), ensureKeys().privateKey)
     .toString('base64');
 
   return { name: 'textures', value, signature };
 }
 
 /**
- * Удаляет файлы текстур, на которые больше не ссылается ни один аккаунт.
+ * Удаляет текстуры, на которые больше не ссылается ни один аккаунт.
  */
-export function gcTextures() {
+export async function gcTextures() {
   try {
-    const rows = db
-      .prepare(
-        `SELECT skin_hash AS hash FROM accounts WHERE skin_hash IS NOT NULL
-         UNION
-         SELECT cape_hash AS hash FROM accounts WHERE cape_hash IS NOT NULL`,
+    await db.execute(`
+      DELETE FROM textures WHERE hash NOT IN (
+        SELECT skin_hash FROM accounts WHERE skin_hash IS NOT NULL
+        UNION
+        SELECT cape_hash FROM accounts WHERE cape_hash IS NOT NULL
       )
-      .all();
-    const referenced = new Set(rows.map((row) => row.hash));
-
-    const textureFile = /^([a-f0-9]{64})\.(png|gif)$/;
-    for (const file of fs.readdirSync(texturesDir)) {
-      const match = textureFile.exec(file);
-      if (!match) continue;
-      if (!referenced.has(match[1])) {
-        fs.rmSync(path.join(texturesDir, file), { force: true });
-      }
-    }
+    `);
   } catch (error) {
     console.error('[kosmos] Ошибка очистки текстур:', error);
   }
@@ -217,6 +255,6 @@ export function metadata(req) {
       'feature.non_email_login': true,
     },
     skinDomains: skinDomains(req),
-    signaturePublickey: keys.publicKey,
+    signaturePublickey: ensureKeys().publicKey,
   };
 }
