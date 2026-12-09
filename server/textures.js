@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseGIF, decompressFrames } from 'gifuct-js';
+import { PNG } from 'pngjs';
 import { config } from './config.js';
 import { db, getSetting, keysDir, setSetting } from './db.js';
 import { HttpError } from './http.js';
@@ -13,6 +15,15 @@ const PUBLIC_KEY_PATH = path.join(keysDir, 'textures-public.pem');
 
 const PRIVATE_KEY_SETTING = 'textures_private_key';
 const PUBLIC_KEY_SETTING = 'textures_public_key';
+
+// Клиент Minecraft умеет читать только PNG. Для анимированных GIF-плащей
+// храним производный PNG (первый кадр), чтобы плащ отображался и в игре,
+// а на сайте оставалась анимация.
+const capePngCache = new Set();
+
+export function capePngHash(gifHash) {
+  return crypto.createHash('sha256').update(`kosmos-cape-png:${gifHash}`).digest('hex');
+}
 
 let keys = null;
 
@@ -148,6 +159,11 @@ function normalizeExtension(extension) {
 
 export async function saveTexture(buffer, extension = 'png') {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
+  await saveTextureAs(hash, buffer, extension);
+  return hash;
+}
+
+async function saveTextureAs(hash, buffer, extension = 'png') {
   const ext = normalizeExtension(extension);
   await db.execute({
     sql: `INSERT INTO textures (hash, ext, bytes, created_at)
@@ -182,6 +198,84 @@ export function textureUrl(req, hash, extension = 'png') {
   return `${baseUrl(req)}/textures/${hash}.${normalizeExtension(extension)}`;
 }
 
+function gifFirstFrameToPng(buffer) {
+  const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+  const gif = parseGIF(arrayBuffer);
+  const frames = decompressFrames(gif, true);
+  if (!frames.length) throw new Error('GIF не содержит кадров');
+
+  const width = gif.lsd.width;
+  const height = gif.lsd.height;
+  const canvas = new Uint8ClampedArray(width * height * 4);
+  const frame = frames[0];
+  const { top, left, width: frameWidth, height: frameHeight } = frame.dims;
+
+  for (let y = 0; y < frameHeight; y += 1) {
+    for (let x = 0; x < frameWidth; x += 1) {
+      const dx = left + x;
+      const dy = top + y;
+      if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
+      const src = (y * frameWidth + x) * 4;
+      const dst = (dy * width + dx) * 4;
+      canvas[dst] = frame.patch[src];
+      canvas[dst + 1] = frame.patch[src + 1];
+      canvas[dst + 2] = frame.patch[src + 2];
+      canvas[dst + 3] = frame.patch[src + 3];
+    }
+  }
+
+  const png = new PNG({ width, height });
+  png.data = Buffer.from(canvas.buffer);
+  return PNG.sync.write(png);
+}
+
+/**
+ * Готовит PNG-версию GIF-плаща и возвращает её hash.
+ * Для обычных PNG-плащей просто возвращает исходный hash.
+ */
+export async function ensureCapePng(account) {
+  if (!account?.cape_hash) return null;
+  if ((account.cape_ext || 'png') === 'png') return account.cape_hash;
+
+  const gifHash = account.cape_hash;
+  const derived = capePngHash(gifHash);
+
+  if (capePngCache.has(gifHash)) return derived;
+  if (await getTexture(derived)) {
+    capePngCache.add(gifHash);
+    return derived;
+  }
+
+  const gif = await getTexture(gifHash);
+  if (!gif || gif.ext !== 'gif') return null;
+
+  try {
+    const png = gifFirstFrameToPng(gif.bytes);
+    await saveTextureAs(derived, png, 'png');
+    capePngCache.add(gifHash);
+    return derived;
+  } catch (error) {
+    console.error('[kosmos] Не удалось подготовить PNG-версию плаща:', error);
+    return null;
+  }
+}
+
+/**
+ * При старте доготовит PNG-версии для уже загруженных GIF-плащей.
+ */
+export async function initCapePngs() {
+  try {
+    const result = await db.execute(
+      "SELECT id, username, cape_hash, cape_ext FROM accounts WHERE cape_hash IS NOT NULL AND cape_ext = 'gif'",
+    );
+    for (const account of result.rows) {
+      await ensureCapePng(account);
+    }
+  } catch (error) {
+    console.error('[kosmos] Не удалось подготовить PNG-плащи:', error);
+  }
+}
+
 export function skinUrl(req, account) {
   return account.skin_hash
     ? textureUrl(req, account.skin_hash, account.skin_ext || 'png')
@@ -205,9 +299,15 @@ export function createTexturesProperty(account, req) {
   }
 
   if (account.cape_hash) {
-    textures.CAPE = {
-      url: textureUrl(req, account.cape_hash, account.cape_ext || 'png'),
-    };
+    if ((account.cape_ext || 'png') === 'png') {
+      textures.CAPE = {
+        url: textureUrl(req, account.cape_hash, 'png'),
+      };
+    } else if (capePngCache.has(account.cape_hash)) {
+      textures.CAPE = {
+        url: textureUrl(req, capePngHash(account.cape_hash), 'png'),
+      };
+    }
   }
 
   const payload = {
@@ -230,13 +330,28 @@ export function createTexturesProperty(account, req) {
  */
 export async function gcTextures() {
   try {
-    await db.execute(`
-      DELETE FROM textures WHERE hash NOT IN (
-        SELECT skin_hash FROM accounts WHERE skin_hash IS NOT NULL
-        UNION
-        SELECT cape_hash FROM accounts WHERE cape_hash IS NOT NULL
-      )
-    `);
+    const result = await db.execute('SELECT skin_hash, cape_hash, cape_ext FROM accounts');
+    const keep = new Set();
+
+    for (const row of result.rows) {
+      if (row.skin_hash) keep.add(row.skin_hash);
+      if (row.cape_hash) {
+        keep.add(row.cape_hash);
+        if (row.cape_ext === 'gif') keep.add(capePngHash(row.cape_hash));
+      }
+    }
+
+    if (keep.size === 0) {
+      await db.execute('DELETE FROM textures');
+      return;
+    }
+
+    const hashes = [...keep];
+    const placeholders = hashes.map(() => '?').join(',');
+    await db.execute({
+      sql: `DELETE FROM textures WHERE hash NOT IN (${placeholders})`,
+      args: hashes,
+    });
   } catch (error) {
     console.error('[kosmos] Ошибка очистки текстур:', error);
   }
