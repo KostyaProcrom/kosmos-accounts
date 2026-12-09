@@ -7,6 +7,7 @@ import {
   applySecurityHeaders,
   HttpError,
   sendError,
+  sendJson,
   sendText,
 } from './http.js';
 import { apiLocation } from './url.js';
@@ -26,6 +27,16 @@ const PAGES = {
 
 const YGGDRASIL_PREFIXES = ['/api/yggdrasil'];
 const YGGDRASIL_ROOTS = ['/authserver/', '/sessionserver/', '/api/profiles/minecraft'];
+
+// Временный журнал запросов текстур: помогает понять, что именно
+// запрашивает игра и что мы ей отдаём.
+const textureLog = [];
+
+function recordTexture(entry) {
+  textureLog.push({ at: new Date().toISOString(), ...entry });
+  if (textureLog.length > 200) textureLog.splice(0, textureLog.length - 200);
+}
+
 
 function isYggdrasilPath(pathname) {
   if (pathname === '/api/yggdrasil' || pathname.startsWith('/api/yggdrasil/')) return true;
@@ -129,11 +140,36 @@ async function serveAsset(req, res, pathname) {
 }
 
 async function serveTexture(req, res, pathname) {
+  const meta = {
+    method: req.method,
+    path: pathname,
+    host: String(req.headers.host || ''),
+    ua: String(req.headers['user-agent'] || ''),
+    accept: String(req.headers.accept || ''),
+    ae: String(req.headers['accept-encoding'] || ''),
+    ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || ''),
+  };
+
   const match = /^\/textures\/([a-f0-9]{64})\.(png|gif)$/.exec(pathname);
-  if (!match) return false;
+  if (!match) {
+    recordTexture({ ...meta, status: 404, reason: 'bad-path' });
+    return false;
+  }
 
   const texture = await getTexture(match[1]);
-  if (!texture) return false;
+  if (!texture) {
+    recordTexture({ ...meta, status: 404, reason: 'not-in-db', hash: match[1] });
+    return false;
+  }
+
+  recordTexture({
+    ...meta,
+    status: 200,
+    hash: match[1],
+    ext: texture.ext,
+    bytes: texture.bytes.length,
+    head: texture.bytes.subarray(0, 8).toString('hex'),
+  });
 
   res.writeHead(200, {
     'Content-Type': texture.ext === 'gif' ? 'image/gif' : 'image/png',
@@ -193,6 +229,11 @@ async function handleRequest(req, res) {
   if (pathname.startsWith('/textures/')) {
     if (await serveTexture(req, res, pathname)) return;
     throw new HttpError(404, 'Текстура не найдена');
+  }
+
+  if (pathname === '/api/debug/textures') {
+    sendJson(res, 200, textureLog, { 'Cache-Control': 'no-store' });
+    return;
   }
 
   if (isYggdrasilPath(pathname)) {
