@@ -13,7 +13,7 @@ import { apiLocation } from './url.js';
 import { handleWebApi } from './routes/web.js';
 import { handleYggdrasil } from './routes/yggdrasil.js';
 import { cleanupExpiredSessions, cleanupGameTokens, syncOwnerRoles } from './store.js';
-import { gcTextures, getTexture, initCapePngs, initTextures } from './textures.js';
+import { gcTextures, getTexture, initGameCapes, initTextures } from './textures.js';
 
 const PAGES = {
   '/': 'index.html',
@@ -301,7 +301,7 @@ server.on('error', (error) => {
 async function start() {
   await initDb();
   await initTextures();
-  await initCapePngs();
+  await initGameCapes();
 
   try {
     await syncOwnerRoles();

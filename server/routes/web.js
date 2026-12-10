@@ -22,7 +22,7 @@ import { hashPassword, verifyPassword } from '../passwords.js';
 import {
   capeUrl,
   detectImageFormat,
-  ensureCapePng,
+  ensureGameCape,
   gcTextures,
   saveTexture,
   skinUrl,
@@ -244,12 +244,9 @@ async function uploadCape(req, res) {
   const hash = await saveTexture(buffer, format);
   await store.setCape(account.id, hash, format);
 
-  let updated = await store.findAccountById(account.id);
-  if (format === 'gif') {
-    // Клиент игры читает только PNG: сразу готовим статичный первый кадр.
-    await ensureCapePng(updated);
-    updated = await store.findAccountById(account.id);
-  }
+  const updated = await store.findAccountById(account.id);
+  // Клиент игры рендерит только PNG 64×32: готовим такую версию сразу.
+  await ensureGameCape(updated);
 
   await gcTextures();
 

@@ -28,8 +28,8 @@ function profileOf(account) {
   return { id: store.compactUuid(account.uuid), name: account.username };
 }
 
-function profileResponse(account, req, { unsigned = false } = {}) {
-  const property = createTexturesProperty(account, req);
+async function profileResponse(account, req, { unsigned = false } = {}) {
+  const property = await createTexturesProperty(account, req);
   if (unsigned) delete property.signature;
   return {
     id: store.compactUuid(account.uuid),
@@ -204,7 +204,7 @@ async function profile(req, res, uuidParam, url) {
   sendJson(
     res,
     200,
-    profileResponse(account, req, { unsigned: url.searchParams.get('unsigned') === 'true' }),
+    await profileResponse(account, req, { unsigned: url.searchParams.get('unsigned') === 'true' }),
     { 'Cache-Control': 'no-store' },
   );
 }
@@ -249,7 +249,7 @@ async function hasJoined(req, res, url) {
     return;
   }
 
-  sendJson(res, 200, profileResponse(account, req), { 'Cache-Control': 'no-store' });
+  sendJson(res, 200, await profileResponse(account, req), { 'Cache-Control': 'no-store' });
 }
 
 async function profilesByName(req, res, name) {

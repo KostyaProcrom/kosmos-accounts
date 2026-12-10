@@ -16,13 +16,18 @@ const PUBLIC_KEY_PATH = path.join(keysDir, 'textures-public.pem');
 const PRIVATE_KEY_SETTING = 'textures_private_key';
 const PUBLIC_KEY_SETTING = 'textures_public_key';
 
-// Клиент Minecraft умеет читать только PNG. Для анимированных GIF-плащей
-// храним производный PNG (первый кадр), чтобы плащ отображался и в игре,
-// а на сайте оставалась анимация.
-const capePngCache = new Set();
+// Клиент Minecraft рендерит плащи только из PNG 64×32 и кэширует их в
+// assets/capes. Для игры готовим производную текстуру именно в этом формате:
+// у GIF берём первый кадр, большие PNG (HD) уменьшаем. На сайте при этом
+// остаётся оригинал — анимация или HD-версия.
+const GAME_CAPE_WIDTH = 64;
+const GAME_CAPE_HEIGHT = 32;
 
-export function capePngHash(gifHash) {
-  return crypto.createHash('sha256').update(`kosmos-cape-png:${gifHash}`).digest('hex');
+// sourceHash -> hash текстуры, которую получает игра.
+const gameCapeCache = new Map();
+
+export function gameCapeHash(sourceHash) {
+  return crypto.createHash('sha256').update(`kosmos-cape-game:${sourceHash}`).digest('hex');
 }
 
 let keys = null;
@@ -229,50 +234,95 @@ function gifFirstFrameToPng(buffer) {
   return PNG.sync.write(png);
 }
 
+function downscaleToGameCape(image) {
+  const { width, height, data } = image;
+  const out = Buffer.alloc(GAME_CAPE_WIDTH * GAME_CAPE_HEIGHT * 4);
+
+  for (let y = 0; y < GAME_CAPE_HEIGHT; y += 1) {
+    const sy = Math.min(height - 1, Math.floor((y * height) / GAME_CAPE_HEIGHT));
+    for (let x = 0; x < GAME_CAPE_WIDTH; x += 1) {
+      const sx = Math.min(width - 1, Math.floor((x * width) / GAME_CAPE_WIDTH));
+      const src = (sy * width + sx) * 4;
+      const dst = (y * GAME_CAPE_WIDTH + x) * 4;
+      out[dst] = data[src];
+      out[dst + 1] = data[src + 1];
+      out[dst + 2] = data[src + 2];
+      out[dst + 3] = data[src + 3];
+    }
+  }
+
+  const png = new PNG({ width: GAME_CAPE_WIDTH, height: GAME_CAPE_HEIGHT });
+  png.data = out;
+  return PNG.sync.write(png);
+}
+
 /**
- * Готовит PNG-версию GIF-плаща и возвращает её hash.
- * Для обычных PNG-плащей просто возвращает исходный hash.
+ * Возвращает hash PNG-текстуры плаща, которую поймёт игра (64×32).
+ * Для обычного PNG 64×32 это исходный hash, для GIF и HD-PNG — производный.
  */
-export async function ensureCapePng(account) {
+export async function ensureGameCape(account) {
   if (!account?.cape_hash) return null;
-  if ((account.cape_ext || 'png') === 'png') return account.cape_hash;
 
-  const gifHash = account.cape_hash;
-  const derived = capePngHash(gifHash);
+  const sourceHash = account.cape_hash;
+  const sourceExt = account.cape_ext || 'png';
+  const cached = gameCapeCache.get(sourceHash);
+  if (cached) return cached;
 
-  if (capePngCache.has(gifHash)) return derived;
+  const derived = gameCapeHash(sourceHash);
   if (await getTexture(derived)) {
-    capePngCache.add(gifHash);
+    gameCapeCache.set(sourceHash, derived);
     return derived;
   }
 
-  const gif = await getTexture(gifHash);
-  if (!gif || gif.ext !== 'gif') return null;
+  const source = await getTexture(sourceHash);
+  if (!source) return null;
+
+  let image;
+  try {
+    const pngBytes = source.ext === 'gif' ? gifFirstFrameToPng(source.bytes) : source.bytes;
+    image = PNG.sync.read(pngBytes);
+  } catch (error) {
+    console.error('[kosmos] Не удалось прочитать текстуру плаща:', error);
+    return null;
+  }
+
+  if (
+    source.ext === 'png' &&
+    image.width === GAME_CAPE_WIDTH &&
+    image.height === GAME_CAPE_HEIGHT
+  ) {
+    gameCapeCache.set(sourceHash, sourceHash);
+    return sourceHash;
+  }
 
   try {
-    const png = gifFirstFrameToPng(gif.bytes);
+    const png = downscaleToGameCape({
+      width: image.width,
+      height: image.height,
+      data: image.data,
+    });
     await saveTextureAs(derived, png, 'png');
-    capePngCache.add(gifHash);
+    gameCapeCache.set(sourceHash, derived);
     return derived;
   } catch (error) {
-    console.error('[kosmos] Не удалось подготовить PNG-версию плаща:', error);
+    console.error('[kosmos] Не удалось подготовить плащ для игры:', error);
     return null;
   }
 }
 
 /**
- * При старте доготовит PNG-версии для уже загруженных GIF-плащей.
+ * При старте готовит игровые версии для всех загруженных плащей.
  */
-export async function initCapePngs() {
+export async function initGameCapes() {
   try {
     const result = await db.execute(
-      "SELECT id, username, cape_hash, cape_ext FROM accounts WHERE cape_hash IS NOT NULL AND cape_ext = 'gif'",
+      'SELECT id, username, cape_hash, cape_ext FROM accounts WHERE cape_hash IS NOT NULL',
     );
     for (const account of result.rows) {
-      await ensureCapePng(account);
+      await ensureGameCape(account);
     }
   } catch (error) {
-    console.error('[kosmos] Не удалось подготовить PNG-плащи:', error);
+    console.error('[kosmos] Не удалось подготовить плащи для игры:', error);
   }
 }
 
@@ -288,7 +338,7 @@ export function capeUrl(req, account) {
     : null;
 }
 
-export function createTexturesProperty(account, req) {
+export async function createTexturesProperty(account, req) {
   const textures = {};
 
   if (account.skin_hash) {
@@ -298,16 +348,11 @@ export function createTexturesProperty(account, req) {
     };
   }
 
-  if (account.cape_hash) {
-    if ((account.cape_ext || 'png') === 'png') {
-      textures.CAPE = {
-        url: textureUrl(req, account.cape_hash, 'png'),
-      };
-    } else if (capePngCache.has(account.cape_hash)) {
-      textures.CAPE = {
-        url: textureUrl(req, capePngHash(account.cape_hash), 'png'),
-      };
-    }
+  const capeHash = await ensureGameCape(account);
+  if (capeHash) {
+    textures.CAPE = {
+      url: textureUrl(req, capeHash, 'png'),
+    };
   }
 
   const payload = {
@@ -337,7 +382,7 @@ export async function gcTextures() {
       if (row.skin_hash) keep.add(row.skin_hash);
       if (row.cape_hash) {
         keep.add(row.cape_hash);
-        if (row.cape_ext === 'gif') keep.add(capePngHash(row.cape_hash));
+        keep.add(gameCapeHash(row.cape_hash));
       }
     }
 
